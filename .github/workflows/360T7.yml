@@ -132,6 +132,7 @@ jobs:
       - name: Run DIY part 1
         env:
           FIRMWARE_DIY_P1_SH: diy-part1.sh
+        working-directory: openwrt
         shell: bash
         run: |
           set -euo pipefail
@@ -154,8 +155,8 @@ jobs:
           ./scripts/feeds update -a
 
       - name: SmartDNS
+        working-directory: openwrt
         run: |
-          cd openwrt
           rm -rf feeds/packages/net/smartdns
           git clone --depth 1 https://github.com/pymumu/openwrt-smartdns.git feeds/packages/net/smartdns
           rm -rf feeds/luci/applications/luci-app-smartdns
