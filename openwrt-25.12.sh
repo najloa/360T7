@@ -15,8 +15,8 @@ fi
 
 # 修改 Passwall
 if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12" ]; then
-  sed -i '/MetaCubeX\/geosite (CDN)"/a\	o:value("https://github.com/najloa/rules/releases/latest/download/geosite.dat", translate("najloa/geosite"))' ./package/feeds/passwall_luci/luci-app-passwall/luasrc/model/cbi/passwall/client/rule.lua
-  sed -i '/MetaCubeX\/geoip (CDN)"/a\	o:value("https://raw.githubusercontent.com/Loyalsoldier/geoip/release/geoip-only-cn-private.dat", translate("Loyalsoldier/geoip-only-cn-private"))' ./package/feeds/passwall_luci/luci-app-passwall/luasrc/model/cbi/passwall/client/rule.lua
+  sed -i '/MetaCubeX\/geosite (CDN)"/a\	o:value("https://gh-proxy.com/https://raw.githubusercontent.com/najloa/rules/release/geosite.dat", translate("najloa/geosite"))' ./package/feeds/passwall_luci/luci-app-passwall/luasrc/model/cbi/passwall/client/rule.lua
+  sed -i '/MetaCubeX\/geoip (CDN)"/a\	o:value("https://gh-proxy.com/https://raw.githubusercontent.com/najloa/rules/release/geoip.dat", translate("najloa/geoip"))' ./package/feeds/passwall_luci/luci-app-passwall/luasrc/model/cbi/passwall/client/rule.lua
   > ./package/feeds/passwall_luci/luci-app-passwall/root/usr/share/passwall/rules/chnlist
   telegram_ips=$(curl -s https://core.telegram.org/resources/cidr.txt) && \
   [ -n "$telegram_ips" ] && \
