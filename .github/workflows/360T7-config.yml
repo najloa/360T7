@@ -77,14 +77,6 @@ jobs:
         if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
         run: cd openwrt && ./scripts/feeds update -a
 
-      - name: SmartDNS
-        working-directory: openwrt
-        run: |
-          rm -rf feeds/packages/net/smartdns
-          git clone --depth 1 https://github.com/pymumu/openwrt-smartdns.git feeds/packages/net/smartdns
-          rm -rf feeds/luci/applications/luci-app-smartdns
-          git clone --depth 1 https://github.com/pymumu/luci-app-smartdns.git feeds/luci/applications/luci-app-smartdns
-
       - name: Install Feeds
         if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
         run: cd openwrt && ./scripts/feeds install -a
@@ -120,6 +112,14 @@ jobs:
         run: |
           cd openwrt
           sed -i 's/ +v2ray-geoip +v2ray-geosite//' ./feeds/daeuniverse_packages/dae/Makefile ./feeds/daeuniverse_packages/honk/Makefile
+
+      - name: SmartDNS
+        working-directory: openwrt
+        run: |
+          rm -rf feeds/packages/net/smartdns
+          git clone --depth 1 https://github.com/pymumu/openwrt-smartdns.git feeds/packages/net/smartdns
+          rm -rf feeds/luci/applications/luci-app-smartdns
+          git clone --depth 1 https://github.com/pymumu/luci-app-smartdns.git feeds/luci/applications/luci-app-smartdns
 
       - name: Apply ImmortalWrt Device Defconfig
         if: ${{ startsWith(inputs.version, 'immortalwrt-') }}
