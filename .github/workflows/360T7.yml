@@ -84,9 +84,9 @@ jobs:
           fi
 
           {
-            echo "repo_url=$repo_url_in"
-            echo "repo_branch=$repo_branch_in"
-            echo "config_file=$op_config_file"
+            echo "repo_url_in=$repo_url_in"
+            echo "repo_branch_in=$repo_branch_in"
+            echo "op_config_file=$op_config_file"
             echo "diy_p2_sh=$diy_p2_sh"
           } >> "$GITHUB_OUTPUT"
 
