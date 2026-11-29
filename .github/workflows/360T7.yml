@@ -124,6 +124,12 @@ jobs:
             --branch "$REPO_BRANCH_IN" \
             "$REPO_URL_IN" openwrt
 
+      - name: Run DIY1
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/diy-part1.sh"
+
       - name: Update feeds
         if: inputs.openwrt_source_in == 'openwrt'
         working-directory: openwrt
@@ -177,6 +183,20 @@ jobs:
 
           cp -f "$OP_CONFIG_PATH" .config
           echo "Loaded configuration: $OP_CONFIG_PATH"
+
+      - name: Install SmartDNS
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          rm -rf feeds/packages/net/smartdns
+          git clone --depth 1 \
+            https://github.com/pymumu/openwrt-smartdns.git \
+            feeds/packages/net/smartdns
+
+          rm -rf feeds/luci/applications/luci-app-smartdns
+          git clone --depth 1 \
+            https://github.com/pymumu/luci-app-smartdns.git \
+            feeds/luci/applications/luci-app-smartdns
 
       - name: Download packages
         if: inputs.openwrt_source_in == 'openwrt'
