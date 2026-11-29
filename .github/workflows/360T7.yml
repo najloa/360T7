@@ -3,7 +3,7 @@ name: 360T7 固件构建发布
 on:
   workflow_dispatch:
     inputs:
-      version:
+      openwrt_version_in:
         description: '选择固件编译版本'
         required: true
         type: choice
@@ -15,10 +15,10 @@ on:
           - 'openwrt-25.12-ubi'
           - 'immortalwrt-21.02'
           - 'immortalwrt-25.12'
-      openwrt_source:
+      openwrt_source_in:
         description: 'OpenWrt 源码方案'
-        type: choice
         required: true
+        type: choice
         default: 'openwrt'
         options:
           - 'openwrt'
@@ -37,19 +37,19 @@ jobs:
     timeout-minutes: 360
 
     steps:
-      - name: Checkout build configuration
+      - name: Checkout
         uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Set build configuration
+        id: config
         env:
-          FIRMWARE_VERSION_INPUT: ${{ inputs.version }}
-          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source }}
+          FIRMWARE_VERSION_INPUT: ${{ inputs.openwrt_version_in }}
+          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source_in }}
         shell: bash
         run: |
           set -euo pipefail
-
           if [[ "$FIRMWARE_SOURCE_INPUT" == "mediatek-sdk" && "$FIRMWARE_VERSION_INPUT" != openwrt-* ]]; then
             echo "::error::MediaTek SDK is only supported for OpenWrt versions."
             exit 1
@@ -57,18 +57,18 @@ jobs:
 
           case "$FIRMWARE_VERSION_INPUT" in
             openwrt-25.12|openwrt-25.12-dae|openwrt-25.12-honk|openwrt-25.12-ubi)
-              repo_url='https://github.com/openwrt/openwrt'
-              repo_branch='openwrt-25.12'
+              repo_url_in='https://github.com/openwrt/openwrt'
+              repo_branch_in='openwrt-25.12'
               diy_p2_sh='openwrt-25.12.sh'
               ;;
             immortalwrt-21.02)
-              repo_url='https://github.com/hanwckf/immortalwrt-mt798x'
-              repo_branch='openwrt-21.02'
+              repo_url_in='https://github.com/hanwckf/immortalwrt-mt798x'
+              repo_branch_in='openwrt-21.02'
               diy_p2_sh='immortalwrt.sh'
               ;;
             immortalwrt-25.12)
-              repo_url='https://github.com/chasey-dev/immortalwrt-mt798x-rebase'
-              repo_branch='25.12'
+              repo_url_in='https://github.com/chasey-dev/immortalwrt-mt798x-rebase'
+              repo_branch_in='25.12'
               diy_p2_sh='immortalwrt.sh'
               ;;
             *)
@@ -77,31 +77,29 @@ jobs:
               ;;
           esac
 
-          config_file="config/${FIRMWARE_VERSION_INPUT}.config"
+          op_config_file="config/${FIRMWARE_VERSION_INPUT}.config"
+
           if [[ "$FIRMWARE_SOURCE_INPUT" == "mediatek-sdk" ]]; then
-            config_file="config/${FIRMWARE_VERSION_INPUT}-mtk.config"
+            op_config_file="config/${FIRMWARE_VERSION_INPUT}-mtk.config"
           fi
 
           {
-            printf 'FIRMWARE_REPO_URL=%s\n' "$repo_url"
-            printf 'FIRMWARE_REPO_BRANCH=%s\n' "$repo_branch"
-            printf 'FIRMWARE_CONFIG_FILE=%s\n' "$config_file"
-            printf 'FIRMWARE_DIY_P2_SH=%s\n' "$diy_p2_sh"
-          } >> "$GITHUB_ENV"
+            echo "repo_url=$repo_url_in"
+            echo "repo_branch=$repo_branch_in"
+            echo "config_file=$op_config_file"
+            echo "diy_p2_sh=$diy_p2_sh"
+          } >> "$GITHUB_OUTPUT"
 
-          echo "Firmware version: $FIRMWARE_VERSION_INPUT"
-          echo "OpenWrt source: $FIRMWARE_SOURCE_INPUT"
-          echo "Repository: $repo_url @ $repo_branch"
-          echo "Configuration: $config_file"
-          echo "DIY part 1: diy-part1.sh"
-          echo "DIY part 2: $diy_p2_sh"
+          echo "Firmware: $FIRMWARE_VERSION_INPUT"
+          echo "Source: $FIRMWARE_SOURCE_INPUT"
+          echo "Repository: $repo_url_in @ $repo_branch_in"
+          echo "Configuration: $op_config_file"
+          echo "DIY2: $diy_p2_sh"
 
       - name: Install build dependencies
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          set -euo pipefail
-          sudo timedatectl set-timezone "$TZ"
           sudo apt update
           sudo apt install -y \
             build-essential bzip2 gawk \
@@ -117,132 +115,102 @@ jobs:
             python3-yaml xsltproc
 
       - name: Clone source code
-        shell: bash
-        run: |
-          set -euo pipefail
-          REPO_URL="$FIRMWARE_REPO_URL"
-          REPO_BRANCH="$FIRMWARE_REPO_BRANCH"
-          unset FIRMWARE_REPO_URL FIRMWARE_REPO_BRANCH
-
-          git clone --depth 1 --branch "$REPO_BRANCH" "$REPO_URL" openwrt
-          git -C openwrt rev-parse HEAD
-
-          printf 'FIRMWARE_REPO_URL=\nFIRMWARE_REPO_BRANCH=\n' >> "$GITHUB_ENV"
-
-      - name: Run DIY part 1
         env:
-          FIRMWARE_DIY_P1_SH: diy-part1.sh
-        working-directory: openwrt
-        shell: bash
+          REPO_URL_IN: ${{ steps.config.outputs.repo_url_in }}
+          REPO_BRANCH_IN: ${{ steps.config.outputs.repo_branch_in }}
         run: |
           set -euo pipefail
-          DIY_SCRIPT="$GITHUB_WORKSPACE/$FIRMWARE_DIY_P1_SH"
+          git clone --depth 1 \
+            --branch "$REPO_BRANCH_IN" \
+            "$REPO_URL_IN" openwrt
 
-          if [[ ! -f "$DIY_SCRIPT" ]]; then
-            echo "::error::DIY part 1 script not found: $DIY_SCRIPT"
-            exit 1
-          fi
-
-          echo "Running $FIRMWARE_DIY_P1_SH"
-          unset FIRMWARE_DIY_P1_SH
-          bash "$DIY_SCRIPT"
+      - name: Run DIY1
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/diy-part1.sh"
 
       - name: Update feeds
-        if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
+        if: inputs.openwrt_source_in == 'openwrt'
         working-directory: openwrt
         run: |
           set -euo pipefail
           ./scripts/feeds update -a
 
       - name: Install feeds
-        if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
+        if: inputs.openwrt_source_in == 'openwrt'
         working-directory: openwrt
         run: |
           set -euo pipefail
           ./scripts/feeds install -a
 
       - name: Clone MediaTek SDK feeds
-        if: ${{ startsWith(inputs.version, 'openwrt-') && inputs.openwrt_source == 'mediatek-sdk' }}
+        if: inputs.openwrt_source_in == 'mediatek-sdk'
         run: |
           set -euo pipefail
           git clone --depth 1 --branch main \
             https://github.com/mediatek/mtk-openwrt-feeds.git \
             mtk-openwrt-feeds
-          git -C mtk-openwrt-feeds rev-parse HEAD
 
       - name: Prune MediaTek defconfigs
-        if: ${{ startsWith(inputs.version, 'openwrt-') && inputs.openwrt_source == 'mediatek-sdk' }}
+        if: inputs.openwrt_source_in == 'mediatek-sdk'
         run: |
           set -euo pipefail
           bash scripts/prune-mtk-defconfig.sh \
             "$GITHUB_WORKSPACE/mtk-openwrt-feeds"
 
       - name: Prepare MediaTek SDK
-        if: ${{ startsWith(inputs.version, 'openwrt-') && inputs.openwrt_source == 'mediatek-sdk' }}
+        if: inputs.openwrt_source_in == 'mediatek-sdk'
         working-directory: openwrt
-        shell: bash
         run: |
           set -euo pipefail
-
-          unset FIRMWARE_REPO_URL FIRMWARE_REPO_BRANCH \
-            FIRMWARE_CONFIG_FILE FIRMWARE_DIY_P2_SH
-
           bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
       - name: Load custom configuration
-        working-directory: openwrt
-        shell: bash
-        run: |
-          set -euo pipefail
-          CONFIG_PATH="$GITHUB_WORKSPACE/$FIRMWARE_CONFIG_FILE"
-          unset FIRMWARE_CONFIG_FILE
-
-          if [[ ! -f "$CONFIG_PATH" ]]; then
-            echo "::error::Configuration file not found: $CONFIG_PATH"
-            exit 1
-          fi
-
-          cp -f "$CONFIG_PATH" .config
-          echo "Loaded configuration: $CONFIG_PATH"
-          sha256sum .config
-
-          printf 'FIRMWARE_CONFIG_FILE=\n' >> "$GITHUB_ENV"
-
-      - name: Run DIY part 2
         env:
-          FIRMWARE_VERSION_INPUT: ${{ inputs.version }}
-          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source }}
+          OP_CONFIG_FILE: ${{ steps.config.outputs.op_config_file }}
         working-directory: openwrt
-        shell: bash
         run: |
           set -euo pipefail
-          DIY_SCRIPT="$GITHUB_WORKSPACE/$FIRMWARE_DIY_P2_SH"
+          OP_CONFIG_PATH="$GITHUB_WORKSPACE/$OP_CONFIG_FILE"
 
-          if [[ ! -f "$DIY_SCRIPT" ]]; then
-            echo "::error::DIY part 2 script not found: $DIY_SCRIPT"
+          if [[ ! -f "$OP_CONFIG_PATH" ]]; then
+            echo "::error::Configuration file not found: $OP_CONFIG_PATH"
             exit 1
           fi
 
-          echo "Running $FIRMWARE_DIY_P2_SH"
-          unset FIRMWARE_DIY_P2_SH
-          bash "$DIY_SCRIPT"
+          cp -f "$OP_CONFIG_PATH" .config
+          echo "Loaded configuration: $OP_CONFIG_PATH"
 
-          printf 'FIRMWARE_DIY_P2_SH=\n' >> "$GITHUB_ENV"
-
-      - name: SmartDNS
+      - name: Run DIY2
+        env:
+          DIY_P2_SH: ${{ steps.config.outputs.diy_p2_sh }}
+          FIRMWARE_VERSION_INPUT: ${{ inputs.openwrt_version_in }}
+          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source_in }}
         working-directory: openwrt
         run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/$DIY_P2_SH"
+
+      - name: Install SmartDNS
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
           rm -rf feeds/packages/net/smartdns
-          git clone --depth 1 https://github.com/pymumu/openwrt-smartdns.git feeds/packages/net/smartdns
+          git clone --depth 1 \
+            https://github.com/pymumu/openwrt-smartdns.git \
+            feeds/packages/net/smartdns
+
           rm -rf feeds/luci/applications/luci-app-smartdns
-          git clone --depth 1 https://github.com/pymumu/luci-app-smartdns.git feeds/luci/applications/luci-app-smartdns
+          git clone --depth 1 \
+            https://github.com/pymumu/luci-app-smartdns.git \
+            feeds/luci/applications/luci-app-smartdns
 
       - name: Download packages
-        if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
+        if: inputs.openwrt_source_in == 'openwrt'
         working-directory: openwrt
-        shell: bash
         run: |
           set -euo pipefail
           make defconfig
@@ -251,102 +219,64 @@ jobs:
           find dl -size -1024c -exec rm -f {} \;
 
       - name: Install WED and mt76 patches
-        if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
+        if: inputs.openwrt_source_in == 'openwrt'
         working-directory: openwrt
-        shell: bash
         run: |
           set -euo pipefail
-
-          KERNEL_PATCHVER="$(sed -n 's/^KERNEL_PATCHVER:=//p' \
+          WED_KERNEL_PATCHVER="$(sed -n \
+            's/^KERNEL_PATCHVER:=//p' \
             target/linux/mediatek/Makefile | head -n 1)"
 
-          if [[ -z "$KERNEL_PATCHVER" ]]; then
+          if [[ -z "$WED_KERNEL_PATCHVER" ]]; then
             echo "::error::Cannot determine KERNEL_PATCHVER"
             exit 1
           fi
 
-          KERNEL_PATCH_DIR="target/linux/mediatek/patches-$KERNEL_PATCHVER"
+          WED_KERNEL_PATCH_DIR="target/linux/mediatek/patches-$WED_KERNEL_PATCHVER"
           MT76_PATCH_DIR='package/kernel/mt76/patches'
 
-          mkdir -p "$KERNEL_PATCH_DIR" "$MT76_PATCH_DIR"
+          mkdir -p "$WED_KERNEL_PATCH_DIR" "$MT76_PATCH_DIR"
+
           cp "$GITHUB_WORKSPACE/scripts/999-001-mtk-wed-reduce-rx-ring-size.patch" \
-            "$KERNEL_PATCH_DIR/"
+            "$WED_KERNEL_PATCH_DIR/"
+
           cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
-            "$KERNEL_PATCH_DIR/"
+            "$WED_KERNEL_PATCH_DIR/"
+
           cp "$GITHUB_WORKSPACE/scripts/999-002-mt7915-reduce-rx-ring-size.patch" \
             "$MT76_PATCH_DIR/"
 
-          echo "Kernel patch installed: $KERNEL_PATCH_DIR"
-          echo "mt76 patch installed: $MT76_PATCH_DIR"
-
-      - name: Build OpenWrt with MediaTek SDK
-        if: ${{ startsWith(inputs.version, 'openwrt-') && inputs.openwrt_source == 'mediatek-sdk' }}
+      - name: Build with MediaTek SDK
+        if: inputs.openwrt_source_in == 'mediatek-sdk'
         working-directory: openwrt
-        shell: bash
         run: |
           set -euo pipefail
           bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
             build log_file=build
 
       - name: Compile firmware
-        if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
+        if: inputs.openwrt_source_in == 'openwrt'
         working-directory: openwrt
-        shell: bash
         run: |
           set -euo pipefail
           make -j"$(nproc)" || make -j1 V=s
 
-      - name: Verify firmware artifacts
-        id: firmware
-        shell: bash
+      - name: Prepare firmware release
+        id: release
         run: |
-          set -euo pipefail
-
-          TARGET_ROOT='openwrt/bin/targets'
-          if [[ ! -d "$TARGET_ROOT" ]]; then
-            echo "::error::Firmware target directory not found: $TARGET_ROOT"
-            exit 1
-          fi
-
-          mapfile -t TARGET_DIRS < <(
-            find "$TARGET_ROOT" -mindepth 2 -maxdepth 2 -type d -print | sort
-          )
-
-          if [[ ${#TARGET_DIRS[@]} -ne 1 ]]; then
-            echo "::error::Expected exactly one target output directory, found ${#TARGET_DIRS[@]}"
-            printf '%s\n' "${TARGET_DIRS[@]}"
-            exit 1
-          fi
-
-          TARGET_DIR="${TARGET_DIRS[0]}"
-          shopt -s nullglob
-          ARTIFACTS=("$TARGET_DIR"/*.itb "$TARGET_DIR"/*.fip "$TARGET_DIR"/*.bin)
-
-          if [[ ${#ARTIFACTS[@]} -eq 0 ]]; then
-            echo "::error::No .itb, .fip or .bin firmware files found in $TARGET_DIR"
-            exit 1
-          fi
-
-          echo "Firmware output directory: $TARGET_DIR"
-          printf '  %s\n' "${ARTIFACTS[@]}"
-          printf 'directory=%s\n' "$TARGET_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Generate build date
-        id: date
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf 'date=%s\n' "$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
+          cd openwrt/bin/targets/*/*
+          echo "firmware=$PWD" >> "$GITHUB_OUTPUT"
+          echo "date=$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
 
       - name: Upload firmware to release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ inputs.version }}
-          name: ${{ inputs.version }}-${{ steps.date.outputs.date }}
+          tag_name: ${{ inputs.openwrt_version_in }}
+          name: ${{ inputs.openwrt_version_in }}-${{ steps.release.outputs.date }}
           files: |
-            ${{ steps.firmware.outputs.directory }}/*.itb
-            ${{ steps.firmware.outputs.directory }}/*.fip
-            ${{ steps.firmware.outputs.directory }}/*.bin
+            ${{ steps.release.outputs.firmware }}/*.itb
+            ${{ steps.release.outputs.firmware }}/*.fip
+            ${{ steps.release.outputs.firmware }}/*.bin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
