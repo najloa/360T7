@@ -154,14 +154,6 @@ jobs:
           set -euo pipefail
           ./scripts/feeds update -a
 
-      - name: SmartDNS
-        working-directory: openwrt
-        run: |
-          rm -rf feeds/packages/net/smartdns
-          git clone --depth 1 https://github.com/pymumu/openwrt-smartdns.git feeds/packages/net/smartdns
-          rm -rf feeds/luci/applications/luci-app-smartdns
-          git clone --depth 1 https://github.com/pymumu/luci-app-smartdns.git feeds/luci/applications/luci-app-smartdns
-
       - name: Install feeds
         if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
         working-directory: openwrt
@@ -238,6 +230,14 @@ jobs:
           bash "$DIY_SCRIPT"
 
           printf 'FIRMWARE_DIY_P2_SH=\n' >> "$GITHUB_ENV"
+
+      - name: SmartDNS
+        working-directory: openwrt
+        run: |
+          rm -rf feeds/packages/net/smartdns
+          git clone --depth 1 https://github.com/pymumu/openwrt-smartdns.git feeds/packages/net/smartdns
+          rm -rf feeds/luci/applications/luci-app-smartdns
+          git clone --depth 1 https://github.com/pymumu/luci-app-smartdns.git feeds/luci/applications/luci-app-smartdns
 
       - name: Download packages
         if: ${{ !startsWith(inputs.version, 'openwrt-') || inputs.openwrt_source == 'openwrt' }}
