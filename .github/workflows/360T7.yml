@@ -159,6 +159,16 @@ jobs:
           bash scripts/prune-mtk-defconfig.sh \
             "$GITHUB_WORKSPACE/mtk-openwrt-feeds"
 
+      - name: Run DIY2
+        env:
+          DIY_P2_SH: ${{ steps.config.outputs.diy_p2_sh }}
+          FIRMWARE_VERSION_INPUT: ${{ inputs.openwrt_version_in }}
+          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source_in }}
+        working-directory: openwrt
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/$DIY_P2_SH"
+
       - name: Prepare MediaTek SDK
         if: inputs.openwrt_source_in == 'mediatek-sdk'
         working-directory: openwrt
