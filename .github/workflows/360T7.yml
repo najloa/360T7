@@ -15,7 +15,6 @@ on:
           - 'openwrt-25.12-ubi'
           - 'immortalwrt-21.02'
           - 'immortalwrt-25.12'
-
       openwrt_source:
         description: 'OpenWrt 源码方案'
         required: true
@@ -24,6 +23,14 @@ on:
         options:
           - 'openwrt'
           - 'mediatek-sdk'
+      openwrt_config:
+        description: '生成固件配置'
+        required: true
+        type: choice
+        default: 'false'
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -44,8 +51,6 @@ jobs:
     steps:
       - name: 检出仓库
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
       - name: 设置编译参数
         env:
@@ -156,7 +161,8 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
-      - name: 加载编译配置
+      - name: 加载默认编译配置
+        if: inputs.openwrt_config != 'true'
         working-directory: openwrt
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
@@ -174,6 +180,31 @@ jobs:
             https://github.com/pymumu/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
 
+      - name: 手动生成配置文件【cd openwrt && make menuconfig】【sudo touch /continue】
+        if: inputs.openwrt_config == 'true'
+        uses: Warpbuilds/action-debugger@v2
+        timeout-minutes: 50
+        with:
+          limit-access-to-actor: false
+          #【install -Dp .config ./publish/defconfig-openwrt-25.12.config】
+          #【https://github.com/mxschmitt/action-tmate】
+
+      - name: 保存并提交配置
+        if: inputs.openwrt_config == 'true'
+        run: |
+          install -D openwrt/.config "$BUILD_FIRMWARE_CONFIG"
+
+          git add "$BUILD_FIRMWARE_CONFIG"
+
+          if git diff --cached --quiet; then
+            echo "配置文件没有变化，无需提交。"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update firmware config: $BUILD_FIRMWARE_VERSION"
+            git push origin "HEAD:$GITHUB_REF"
+          fi
+
       - name: 下载编译依赖
         if: inputs.openwrt_source == 'openwrt'
         working-directory: openwrt
@@ -183,7 +214,7 @@ jobs:
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -delete
 
-      - name: 安装 WED 和 mt76 补丁
+      - name: 安装 WED 和 mt76 修改补丁
         if: inputs.openwrt_source == 'openwrt'
         working-directory: openwrt
         run: |
