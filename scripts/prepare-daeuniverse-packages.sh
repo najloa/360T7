@@ -85,7 +85,7 @@ prepare_source() {
 }
 
 # dae
-if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-dae" ]; then
+if [ "$BUILD_FIRMWARE_VERSION" = "openwrt-25.12-dae" ]; then
     get_kernel_config
 
     # /proc/config.gz
@@ -130,7 +130,7 @@ if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-dae" ]; then
 fi
 
 # honk
-if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-honk" ]; then
+if [ "$BUILD_FIRMWARE_VERSION" = "openwrt-25.12-honk" ]; then
     get_kernel_config
 
     # /proc/config.gz
