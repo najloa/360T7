@@ -24,7 +24,7 @@ on:
           - 'openwrt'
           - 'mediatek-sdk'
       openwrt_config:
-        description: '生成固件配置'
+        description: '生成固件配置【需 SSH 连接】'
         required: true
         type: choice
         default: 'false'
@@ -79,17 +79,14 @@ jobs:
             openwrt-25.12|openwrt-25.12-dae|openwrt-25.12-honk|openwrt-25.12-ubi)
               BUILD_SOURCE_REPO_URL='https://github.com/openwrt/openwrt'
               BUILD_SOURCE_REPO_BRANCH='openwrt-25.12'
-              BUILD_DIY2_SCRIPT='openwrt-25.12.sh'
               ;;
             immortalwrt-21.02)
               BUILD_SOURCE_REPO_URL='https://github.com/hanwckf/immortalwrt-mt798x'
               BUILD_SOURCE_REPO_BRANCH='openwrt-21.02'
-              BUILD_DIY2_SCRIPT='immortalwrt.sh'
               ;;
             immortalwrt-25.12)
               BUILD_SOURCE_REPO_URL='https://github.com/chasey-dev/immortalwrt-mt798x-rebase'
               BUILD_SOURCE_REPO_BRANCH='25.12'
-              BUILD_DIY2_SCRIPT='immortalwrt.sh'
               ;;
             *)
               echo "::error::无效的固件版本：$BUILD_FIRMWARE_VERSION"
@@ -108,7 +105,6 @@ jobs:
             echo "BUILD_FIRMWARE_SOURCE=$BUILD_FIRMWARE_SOURCE"
             echo "BUILD_SOURCE_REPO_URL=$BUILD_SOURCE_REPO_URL"
             echo "BUILD_SOURCE_REPO_BRANCH=$BUILD_SOURCE_REPO_BRANCH"
-            echo "BUILD_DIY2_SCRIPT=$BUILD_DIY2_SCRIPT"
             echo "BUILD_FIRMWARE_CONFIG=$BUILD_FIRMWARE_CONFIG"
           } >> "$GITHUB_ENV"
 
@@ -164,7 +160,7 @@ jobs:
 
       - name: 执行 DIY2
         working-directory: openwrt
-        run: bash "$GITHUB_WORKSPACE/$BUILD_DIY2_SCRIPT"
+        run: bash "$GITHUB_WORKSPACE/diy-part2.sh"
 
       - name: 设置默认网关和时区
         env:
@@ -199,13 +195,29 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
-      - name: 加载默认编译配置
+      - name: 修改 DAE & HONK 软件包
+        if: inputs.openwrt_version == 'openwrt-25.12-dae' || inputs.openwrt_version == 'openwrt-25.12-honk'
+        env:
+          BUILD_FIRMWARE_VERSION: ${{ inputs.openwrt_version }}
+        working-directory: openwrt
+        run: |
+          sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
+          sh "$GITHUB_WORKSPACE/scripts/patch-daeuniverse-geodata.sh" \
+            "$PWD/feeds/daeuniverse_packages"
+
+      - name: 修改 PASSWALL 软件包
+        if: inputs.openwrt_version == 'openwrt-25.12'
+        working-directory: openwrt
+        run: |
+          sh "$GITHUB_WORKSPACE/scripts/patch-passwall.sh"
+
+      - name: 复制默认配置文件
         if: inputs.openwrt_config != 'true'
         working-directory: openwrt
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
 
-      - name: 替换 SmartDNS
+      - name: 使用 SmartDNS 官方版本
         working-directory: openwrt
         run: |
           rm -rf feeds/packages/net/smartdns
@@ -218,7 +230,7 @@ jobs:
             https://github.com/pymumu/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
 
-      - name: 手动生成配置文件【cd openwrt && make menuconfig】【sudo touch /continue】
+      - name: 远程生成配置文件【cd openwrt && make menuconfig】【sudo touch /continue】
         if: inputs.openwrt_config == 'true'
         uses: Warpbuilds/action-debugger@v2
         timeout-minutes: 50
