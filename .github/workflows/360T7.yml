@@ -3,7 +3,7 @@ name: 360T7 固件构建发布
 on:
   workflow_dispatch:
     inputs:
-      openwrt_version_in:
+      openwrt_version:
         description: '选择固件编译版本'
         required: true
         type: choice
@@ -15,7 +15,8 @@ on:
           - 'openwrt-25.12-ubi'
           - 'immortalwrt-21.02'
           - 'immortalwrt-25.12'
-      openwrt_source_in:
+
+      openwrt_source:
         description: 'OpenWrt 源码方案'
         required: true
         type: choice
@@ -31,72 +32,74 @@ permissions:
 env:
   TZ: Asia/Shanghai
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 360
+    timeout-minutes: 180
 
     steps:
-      - name: Checkout
+      - name: 检出仓库
         uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - name: Set build configuration
-        id: config
+      - name: 设置编译参数
         env:
-          FIRMWARE_VERSION_INPUT: ${{ inputs.openwrt_version_in }}
-          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source_in }}
-        shell: bash
+          BUILD_FIRMWARE_VERSION: ${{ inputs.openwrt_version }}
+          BUILD_FIRMWARE_SOURCE: ${{ inputs.openwrt_source }}
         run: |
-          set -euo pipefail
-          if [[ "$FIRMWARE_SOURCE_INPUT" == "mediatek-sdk" && "$FIRMWARE_VERSION_INPUT" != openwrt-* ]]; then
-            echo "::error::MediaTek SDK is only supported for OpenWrt versions."
+          if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" && "$BUILD_FIRMWARE_VERSION" != openwrt-* ]]; then
+            echo "::error::MediaTek SDK 仅支持 OpenWrt 版本"
             exit 1
           fi
 
-          case "$FIRMWARE_VERSION_INPUT" in
+          case "$BUILD_FIRMWARE_VERSION" in
             openwrt-25.12|openwrt-25.12-dae|openwrt-25.12-honk|openwrt-25.12-ubi)
-              repo_url_in='https://github.com/openwrt/openwrt'
-              repo_branch_in='openwrt-25.12'
-              diy_p2_sh='openwrt-25.12.sh'
+              BUILD_SOURCE_REPO_URL='https://github.com/openwrt/openwrt'
+              BUILD_SOURCE_REPO_BRANCH='openwrt-25.12'
+              BUILD_DIY2_SCRIPT='openwrt-25.12.sh'
               ;;
             immortalwrt-21.02)
-              repo_url_in='https://github.com/hanwckf/immortalwrt-mt798x'
-              repo_branch_in='openwrt-21.02'
-              diy_p2_sh='immortalwrt.sh'
+              BUILD_SOURCE_REPO_URL='https://github.com/hanwckf/immortalwrt-mt798x'
+              BUILD_SOURCE_REPO_BRANCH='openwrt-21.02'
+              BUILD_DIY2_SCRIPT='immortalwrt.sh'
               ;;
             immortalwrt-25.12)
-              repo_url_in='https://github.com/chasey-dev/immortalwrt-mt798x-rebase'
-              repo_branch_in='25.12'
-              diy_p2_sh='immortalwrt.sh'
+              BUILD_SOURCE_REPO_URL='https://github.com/chasey-dev/immortalwrt-mt798x-rebase'
+              BUILD_SOURCE_REPO_BRANCH='25.12'
+              BUILD_DIY2_SCRIPT='immortalwrt.sh'
               ;;
             *)
-              echo "::error::Invalid firmware version: $FIRMWARE_VERSION_INPUT"
+              echo "::error::无效的固件版本：$BUILD_FIRMWARE_VERSION"
               exit 1
               ;;
           esac
 
-          op_config_file="config/${FIRMWARE_VERSION_INPUT}.config"
+          BUILD_FIRMWARE_CONFIG="config/${BUILD_FIRMWARE_VERSION}.config"
 
-          if [[ "$FIRMWARE_SOURCE_INPUT" == "mediatek-sdk" ]]; then
-            op_config_file="config/${FIRMWARE_VERSION_INPUT}-mtk.config"
+          if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
+            BUILD_FIRMWARE_CONFIG="config/${BUILD_FIRMWARE_VERSION}-mtk.config"
           fi
 
           {
-            echo "repo_url_in=$repo_url_in"
-            echo "repo_branch_in=$repo_branch_in"
-            echo "op_config_file=$op_config_file"
-            echo "diy_p2_sh=$diy_p2_sh"
-          } >> "$GITHUB_OUTPUT"
+            echo "BUILD_FIRMWARE_VERSION=$BUILD_FIRMWARE_VERSION"
+            echo "BUILD_FIRMWARE_SOURCE=$BUILD_FIRMWARE_SOURCE"
+            echo "BUILD_SOURCE_REPO_URL=$BUILD_SOURCE_REPO_URL"
+            echo "BUILD_SOURCE_REPO_BRANCH=$BUILD_SOURCE_REPO_BRANCH"
+            echo "BUILD_DIY2_SCRIPT=$BUILD_DIY2_SCRIPT"
+            echo "BUILD_FIRMWARE_CONFIG=$BUILD_FIRMWARE_CONFIG"
+          } >> "$GITHUB_ENV"
 
-          echo "Firmware: $FIRMWARE_VERSION_INPUT"
-          echo "Source: $FIRMWARE_SOURCE_INPUT"
-          echo "Repository: $repo_url_in @ $repo_branch_in"
-          echo "Configuration: $op_config_file"
-          echo "DIY2: $diy_p2_sh"
+          echo "固件版本：$BUILD_FIRMWARE_VERSION"
+          echo "源码方案：$BUILD_FIRMWARE_SOURCE"
+          echo "源码仓库：$BUILD_SOURCE_REPO_URL ($BUILD_SOURCE_REPO_BRANCH)"
+          echo "配置文件：$BUILD_FIRMWARE_CONFIG"
 
-      - name: Install build dependencies
+      - name: 安装编译依赖
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
@@ -114,90 +117,53 @@ jobs:
             libxml-parser-perl python3 python3-dev \
             python3-yaml xsltproc
 
-      - name: Clone source code
-        env:
-          REPO_URL_IN: ${{ steps.config.outputs.repo_url_in }}
-          REPO_BRANCH_IN: ${{ steps.config.outputs.repo_branch_in }}
+      - name: 获取源码
         run: |
-          set -euo pipefail
           git clone --depth 1 \
-            --branch "$REPO_BRANCH_IN" \
-            "$REPO_URL_IN" openwrt
+            --branch "$BUILD_SOURCE_REPO_BRANCH" \
+            "$BUILD_SOURCE_REPO_URL" openwrt
 
-      - name: Run DIY1
+      - name: 执行 DIY1
+        working-directory: openwrt
+        run: bash "$GITHUB_WORKSPACE/diy-part1.sh"
+
+      - name: 更新并安装 Feeds
+        if: inputs.openwrt_source == 'openwrt'
         working-directory: openwrt
         run: |
-          set -euo pipefail
-          bash "$GITHUB_WORKSPACE/diy-part1.sh"
-
-      - name: Update feeds
-        if: inputs.openwrt_source_in == 'openwrt'
-        working-directory: openwrt
-        run: |
-          set -euo pipefail
           ./scripts/feeds update -a
-
-      - name: Install feeds
-        if: inputs.openwrt_source_in == 'openwrt'
-        working-directory: openwrt
-        run: |
-          set -euo pipefail
           ./scripts/feeds install -a
 
-      - name: Clone MediaTek SDK feeds
-        if: inputs.openwrt_source_in == 'mediatek-sdk'
+      - name: 准备 MediaTek SDK Feeds
+        if: inputs.openwrt_source == 'mediatek-sdk'
         run: |
-          set -euo pipefail
           git clone --depth 1 --branch main \
             https://github.com/mediatek/mtk-openwrt-feeds.git \
             mtk-openwrt-feeds
 
-      - name: Prune MediaTek defconfigs
-        if: inputs.openwrt_source_in == 'mediatek-sdk'
-        run: |
-          set -euo pipefail
           bash scripts/prune-mtk-defconfig.sh \
             "$GITHUB_WORKSPACE/mtk-openwrt-feeds"
 
-      - name: Run DIY2
-        env:
-          DIY_P2_SH: ${{ steps.config.outputs.diy_p2_sh }}
-          FIRMWARE_VERSION_INPUT: ${{ inputs.openwrt_version_in }}
-          FIRMWARE_SOURCE_INPUT: ${{ inputs.openwrt_source_in }}
+      - name: 执行 DIY2
         working-directory: openwrt
-        run: |
-          set -euo pipefail
-          bash "$GITHUB_WORKSPACE/$DIY_P2_SH"
+        run: bash "$GITHUB_WORKSPACE/$BUILD_DIY2_SCRIPT"
 
-      - name: Prepare MediaTek SDK
-        if: inputs.openwrt_source_in == 'mediatek-sdk'
+      - name: 准备 MediaTek SDK
+        if: inputs.openwrt_source == 'mediatek-sdk'
         working-directory: openwrt
         run: |
-          set -euo pipefail
           bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
-      - name: Load custom configuration
-        env:
-          OP_CONFIG_FILE: ${{ steps.config.outputs.op_config_file }}
+      - name: 加载编译配置
         working-directory: openwrt
         run: |
-          set -euo pipefail
-          OP_CONFIG_PATH="$GITHUB_WORKSPACE/$OP_CONFIG_FILE"
+          cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
 
-          if [[ ! -f "$OP_CONFIG_PATH" ]]; then
-            echo "::error::Configuration file not found: $OP_CONFIG_PATH"
-            exit 1
-          fi
-
-          cp -f "$OP_CONFIG_PATH" .config
-          echo "Loaded configuration: $OP_CONFIG_PATH"
-
-      - name: Install SmartDNS
+      - name: 替换 SmartDNS
         working-directory: openwrt
         run: |
-          set -euo pipefail
           rm -rf feeds/packages/net/smartdns
           git clone --depth 1 \
             https://github.com/pymumu/openwrt-smartdns.git \
@@ -208,71 +174,63 @@ jobs:
             https://github.com/pymumu/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
 
-      - name: Download packages
-        if: inputs.openwrt_source_in == 'openwrt'
+      - name: 下载编译依赖
+        if: inputs.openwrt_source == 'openwrt'
         working-directory: openwrt
         run: |
-          set -euo pipefail
           make defconfig
           make download -j8
           find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -exec rm -f {} \;
+          find dl -size -1024c -delete
 
-      - name: Install WED and mt76 patches
-        if: inputs.openwrt_source_in == 'openwrt'
+      - name: 安装 WED 和 mt76 补丁
+        if: inputs.openwrt_source == 'openwrt'
         working-directory: openwrt
         run: |
-          set -euo pipefail
-          WED_KERNEL_PATCHVER="$(sed -n \
+          kernel_patchver=$(sed -n \
             's/^KERNEL_PATCHVER:=//p' \
-            target/linux/mediatek/Makefile | head -n 1)"
+            target/linux/mediatek/Makefile | head -n 1)
 
-          if [[ -z "$WED_KERNEL_PATCHVER" ]]; then
-            echo "::error::Cannot determine KERNEL_PATCHVER"
+          if [[ -z "$kernel_patchver" ]]; then
+            echo "::error::无法确定 KERNEL_PATCHVER"
             exit 1
           fi
 
-          WED_KERNEL_PATCH_DIR="target/linux/mediatek/patches-$WED_KERNEL_PATCHVER"
-          MT76_PATCH_DIR='package/kernel/mt76/patches'
-
-          mkdir -p "$WED_KERNEL_PATCH_DIR" "$MT76_PATCH_DIR"
+          mkdir -p \
+            "target/linux/mediatek/patches-$kernel_patchver" \
+            package/kernel/mt76/patches
 
           cp "$GITHUB_WORKSPACE/scripts/999-001-mtk-wed-reduce-rx-ring-size.patch" \
-            "$WED_KERNEL_PATCH_DIR/"
+            "target/linux/mediatek/patches-$kernel_patchver/"
 
           cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
-            "$WED_KERNEL_PATCH_DIR/"
+            "target/linux/mediatek/patches-$kernel_patchver/"
 
           cp "$GITHUB_WORKSPACE/scripts/999-002-mt7915-reduce-rx-ring-size.patch" \
-            "$MT76_PATCH_DIR/"
+            package/kernel/mt76/patches/
 
-      - name: Build with MediaTek SDK
-        if: inputs.openwrt_source_in == 'mediatek-sdk'
+      - name: 编译固件
         working-directory: openwrt
         run: |
-          set -euo pipefail
-          bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
-            build log_file=build
+          if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
+            bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
+              build log_file=build
+          else
+            make -j"$(nproc)" || make -j1 V=s
+          fi
 
-      - name: Compile firmware
-        if: inputs.openwrt_source_in == 'openwrt'
-        working-directory: openwrt
-        run: |
-          set -euo pipefail
-          make -j"$(nproc)" || make -j1 V=s
-
-      - name: Prepare firmware release
+      - name: 准备固件发布
         id: release
         run: |
           cd openwrt/bin/targets/*/*
           echo "firmware=$PWD" >> "$GITHUB_OUTPUT"
           echo "date=$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
 
-      - name: Upload firmware to release
+      - name: 发布固件
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ inputs.openwrt_version_in }}
-          name: ${{ inputs.openwrt_version_in }}-${{ steps.release.outputs.date }}
+          tag_name: ${{ inputs.openwrt_version }}
+          name: ${{ inputs.openwrt_version }}-${{ steps.release.outputs.date }}
           files: |
             ${{ steps.release.outputs.firmware }}/*.itb
             ${{ steps.release.outputs.firmware }}/*.fip
@@ -280,7 +238,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Delete workflow runs
+      - name: 清理历史工作流
         uses: Mattraks/delete-workflow-runs@main
         with:
           token: ${{ github.token }}
