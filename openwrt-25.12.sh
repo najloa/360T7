@@ -40,5 +40,3 @@ if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-dae" ] || [ "$FIRMWARE_VERSION_I
   # 增加规则集更新功能
   sh "$GITHUB_WORKSPACE/scripts/patch-dae-geodata.sh" "$PWD/feeds/daeuniverse_packages"
 fi
-
-fi
