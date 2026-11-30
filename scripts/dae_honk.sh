@@ -176,11 +176,11 @@ if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-honk" ]; then
     set_kernel_config CONFIG_NF_CONNTRACK y
 
     # nftables / NFQUEUE
-    set_kernel_config CONFIG_NF_TABLES m
+    set_kernel_config CONFIG_NF_TABLES y
     set_kernel_config CONFIG_NF_TABLES_INET y
-    set_kernel_config CONFIG_NFT_CT m
-    set_kernel_config CONFIG_NFT_QUEUE m
-    set_kernel_config CONFIG_NETFILTER_NETLINK_QUEUE m
+    set_kernel_config CONFIG_NFT_CT y
+    set_kernel_config CONFIG_NFT_QUEUE y
+    set_kernel_config CONFIG_NETFILTER_NETLINK_QUEUE y
 
     # honk source and build environment
     if grep -qx 'CONFIG_PACKAGE_honk=y' .config; then
