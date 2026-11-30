@@ -31,6 +31,19 @@ on:
         options:
           - 'false'
           - 'true'
+      gateway:
+        description: '默认网关地址（192.168.X.1，仅填写 X）'
+        required: true
+        type: number
+        default: 5
+      timezone:
+        description: '默认时区'
+        required: true
+        type: choice
+        default: 'Asia/Shanghai'
+        options:
+          - 'Asia/Shanghai'
+          - 'UTC'
 
 permissions:
   contents: write
@@ -153,6 +166,31 @@ jobs:
         working-directory: openwrt
         run: bash "$GITHUB_WORKSPACE/$BUILD_DIY2_SCRIPT"
 
+      - name: 设置默认网关和时区
+        env:
+          BUILD_GATEWAY: ${{ inputs.gateway }}
+          BUILD_TIMEZONE: ${{ inputs.timezone }}
+        working-directory: openwrt
+        run: |
+          if [[ ! "$BUILD_GATEWAY" =~ ^[0-9]+$ ]] || (( BUILD_GATEWAY > 255 )); then
+            echo "::error::网关地址段必须是 0~255 的整数"
+            exit 1
+          fi
+
+          sed -i \
+            "s/192\.168\.1\.1/192.168.${BUILD_GATEWAY}.1/g" \
+            package/base-files/files/bin/config_generate
+
+          case "$BUILD_TIMEZONE" in
+            Asia/Shanghai) timezone='CST-8' ;;
+            UTC) timezone='GMT0' ;;
+          esac
+
+          sed -i \
+            -e "s/timezone='GMT0'/timezone='$timezone'/" \
+            -e "s/zonename='UTC'/zonename='$BUILD_TIMEZONE'/" \
+            package/base-files/files/bin/config_generate
+
       - name: 准备 MediaTek SDK
         if: inputs.openwrt_source == 'mediatek-sdk'
         working-directory: openwrt
@@ -239,6 +277,9 @@ jobs:
 
           cp "$GITHUB_WORKSPACE/scripts/999-002-mt7915-reduce-rx-ring-size.patch" \
             package/kernel/mt76/patches/
+
+          # 默认启用 WED
+          echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
 
       - name: 编译固件
         working-directory: openwrt
