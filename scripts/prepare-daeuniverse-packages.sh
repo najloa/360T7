@@ -1,18 +1,22 @@
 #!/bin/sh
 set -eu
 
-# 为 dae 和 honk 移除 v2ray
-sed -i 's/ +v2ray-geoip +v2ray-geosite//' ./feeds/daeuniverse_packages/dae/Makefile ./feeds/daeuniverse_packages/honk/Makefile
-sed -i ':a;N;$!ba;s/,[[:space:]]*'\''v2ray-geoip'\'', '\''v2ray-geosite'\''//' ./feeds/daeuniverse_packages/luci-lib-daeuniverse/htdocs/luci-static/resources/daeuniverse/service.js
+# --------------移除 DAE & HONK 的 V2RAY 依赖-------------- #
+FEEDS="feeds/daeuniverse_packages"
+
+sed -i 's/ +v2ray-geoip +v2ray-geosite//' \
+    "$FEEDS/dae/Makefile" \
+    "$FEEDS/honk/Makefile"
+
+sed -i ':a;N;$!ba;s/,[[:space:]]*'\''v2ray-geoip'\'', '\''v2ray-geosite'\''//' \
+    "$FEEDS/luci-lib-daeuniverse/htdocs/luci-static/resources/daeuniverse/service.js"
+
 perl -0pi -e '
 s/^.*v2ray-geoip\|v2ray-geosite.*\n.*\n//mg;
 s/ \\\n[[:space:]]*v2ray-geoip v2ray-geosite//g;
 s/\tcase " \$\* " in\n\t\t\*" v2ray-geoip "\*\|\*" v2ray-geosite "\*\) ;;\n\t\t\*\) return 0 ;;\n\tesac\n//g;
-' ./feeds/daeuniverse_packages/luci-lib-daeuniverse/root/usr/libexec/daeuniverse-pkg
-
-# 增加规则集更新功能
-sh "$GITHUB_WORKSPACE/scripts/patch-dae-geodata.sh" "$PWD/feeds/daeuniverse_packages"
-
+' "$FEEDS/luci-lib-daeuniverse/root/usr/libexec/daeuniverse-pkg"
+# -------------------------------------------------------- #
 
 # OpenWrt configuration
 set_openwrt_config() {
@@ -191,8 +195,7 @@ if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-honk" ]; then
             https://github.com/daeuniverse/honk.git \
             's/^HONK_GIT_TAG:=$(if $(HONK_GIT_TAG),$(HONK_GIT_TAG),\([^)]*\))$/\1/p'
 
-        # 移除
-        # Build honk: stock allocator + native-api
+        # -------Build honk: stock allocator + native-api------- #
         sed -i \
             -e 's/--features ebpf,native-ui/--no-default-features --features ebpf,native-api,rprx/' \
             "$HONK_DIR/build.sh"
@@ -200,7 +203,7 @@ if [ "$FIRMWARE_VERSION_INPUT" = "openwrt-25.12-honk" ]; then
         # Remove embedded UI verification (not built in native-api variant)
         sed -i '/^# native-ui embeds the asset table/,/^echo "honk: .* contains the embedded doona UI"$/d' \
             "$HONK_DIR/build.sh"
-        # 移除
+        # ------------------------------------------------------ #
 
         HONK_SRC="$HONK_DIR/src"
         CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
