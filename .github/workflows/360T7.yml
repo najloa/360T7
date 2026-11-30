@@ -44,6 +44,14 @@ on:
         options:
           - 'Asia/Shanghai'
           - 'UTC'
+      config_upload:
+        description: '上传配置文件'
+        required: true
+        type: choice
+        default: 'false'
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -211,7 +219,7 @@ jobs:
         run: |
           sh "$GITHUB_WORKSPACE/scripts/patch-passwall.sh"
 
-      - name: 复制默认配置文件
+      - name: 复制默认配置文件到 > .config
         if: inputs.openwrt_config != 'true'
         working-directory: openwrt
         run: |
@@ -236,10 +244,10 @@ jobs:
         timeout-minutes: 50
         with:
           limit-access-to-actor: false
-          #【install -Dp .config ./publish/defconfig-openwrt-25.12.config】
-          #【https://github.com/mxschmitt/action-tmate】
+          # install -Dp .config ./publish/defconfig-openwrt-25.12.config
+          # https://github.com/mxschmitt/action-tmate
 
-      - name: 保存并提交配置
+      - name: 保存并提交配置 *.config
         if: inputs.openwrt_config == 'true'
         run: |
           install -D openwrt/.config "$BUILD_FIRMWARE_CONFIG"
@@ -292,6 +300,24 @@ jobs:
 
           # 默认启用 WED
           echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
+
+      - name: 提取配置差异 .config > diffconfig
+        if: inputs.config_upload == 'true'
+        working-directory: openwrt
+        run: |
+          ./scripts/diffconfig.sh > diffconfig
+
+      - name: 上传最终配置 .config
+        if: inputs.config_upload == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: .config
+          path: |
+            openwrt/.config
+            openwrt/diffconfig
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
 
       - name: 编译固件
         working-directory: openwrt
