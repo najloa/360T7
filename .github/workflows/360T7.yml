@@ -174,7 +174,7 @@ jobs:
           fi
 
           sed -i \
-            "s/192\.168\.1\.1|192.168.${BUILD_GATEWAY}.1|g" \
+            "s|192\.168\.1\.1|192.168.${BUILD_GATEWAY}.1|g" \
             package/base-files/files/bin/config_generate
 
           case "$BUILD_TIMEZONE" in
@@ -183,8 +183,8 @@ jobs:
           esac
 
           sed -i \
-            -e "s/timezone='GMT0'/timezone='$timezone'/" \
-            -e "s/zonename='UTC'/zonename='$BUILD_TIMEZONE'/" \
+            -e "s|timezone='GMT0'|timezone='$timezone'|" \
+            -e "s|zonename='UTC'|zonename='$BUILD_TIMEZONE'|" \
             package/base-files/files/bin/config_generate
 
       - name: 准备 MediaTek SDK
