@@ -10,5 +10,6 @@ rules_file="./package/feeds/passwall_luci/luci-app-passwall/root/usr/share/passw
 awk -v ips="$telegram_ips" 'BEGIN{split(ips, a, "\n"); for(i in a) if(a[i]!="") skip[a[i]]=1} !skip[$0]' "$rules_file" > "${rules_file}.tmp" && \
 echo "$telegram_ips" >> "${rules_file}.tmp" && \
 mv "${rules_file}.tmp" "$rules_file"
+
 # 替换 Go 版本
 sed -i 's/GO_DEFAULT_VERSION:=1.26/GO_DEFAULT_VERSION:=1.27/g' ./feeds/packages/lang/golang/golang-values.mk
