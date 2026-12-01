@@ -9,7 +9,7 @@
 #   4. Patches Unified Autobuild rules for the 360T7 hardware.
 #
 # Run before: autobuild.sh ... prepare
-# Usage: bash scripts/prune-mtk-defconfig-v2.sh [mtk-openwrt-feeds]
+# Usage: bash scripts/prune-mtk-defconfig.sh [mtk-openwrt-feeds]
 
 set -euo pipefail
 
@@ -175,6 +175,29 @@ done
 # untouched unless explicitly listed above.
 
 # -----------------------------------------------------------------------------
+# Memory-measurement configuration pruning
+# -----------------------------------------------------------------------------
+
+# MediaTek's memory_measure hook enables slabtop/pmap and the kernel interfaces
+# they inspect. These are development diagnostics, not runtime requirements.
+MEMORY_MEASURE_DISABLE_SYMBOLS=(
+    "CONFIG_KERNEL_SLUB_DEBUG"
+    "CONFIG_KERNEL_PROC_PAGE_MONITOR"
+    "CONFIG_PACKAGE_procps-ng"
+    "CONFIG_PACKAGE_procps-ng-slabtop"
+    "CONFIG_PACKAGE_procps-ng-pmap"
+)
+
+echo "========== Disabling memory-measurement options =========="
+for symbol in "${MEMORY_MEASURE_DISABLE_SYMBOLS[@]}"; do
+    if symbol_is_enabled "$symbol"; then
+        disable_symbol "$symbol"
+    else
+        echo "Unchanged (not enabled): ${symbol}"
+    fi
+done
+
+# -----------------------------------------------------------------------------
 # Package pruning
 # -----------------------------------------------------------------------------
 
@@ -207,6 +230,11 @@ should_remove_package() {
         mt7986-wo-firmware|mt7988-wo-firmware|\
         kmod-mt7986-firmware|kmod-mt7990-firmware|\
         kmod-mt7992*|kmod-mt7996*)
+            return 0
+            ;;
+
+        # Memory-footprint diagnostics enabled by MediaTek's memory_measure hook.
+        procps-ng|procps-ng-slabtop|procps-ng-pmap)
             return 0
             ;;
 
@@ -329,6 +357,10 @@ def remove_exact_line(text: str, line: str) -> str:
 
 
 def patch_platform_rules(text: str) -> str:
+    # Do not source MediaTek's memory_measure hook: it re-enables slabtop/pmap
+    # and their kernel dependencies after the defconfigs have been pruned.
+    text = remove_exact_line(text, ". ${ab_global}/memory_measure.sh")
+
     # 360T7 uses SPI-NAND, not eMMC. Keep the hook symbol but skip eMMC QVL packages.
     func_pattern = re.compile(r"(?ms)^platform_change_openwrt_config\(\)\s*\{.*?^\}\s*\n?")
     noop = "platform_change_openwrt_config() {\n\t:\n}\n"
