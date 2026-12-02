@@ -111,12 +111,12 @@ if [ "$BUILD_FIRMWARE_VERSION" = "openwrt-25.12-dae" ]; then
     set_kernel_config CONFIG_BPF_STREAM_PARSER y
 
     # Kernel BTF / tracing
-    set_kernel_config CONFIG_DEBUG_INFO y
-    set_kernel_config CONFIG_DEBUG_INFO_BTF y
-    set_kernel_config CONFIG_KPROBE_EVENTS y
-    set_kernel_config CONFIG_BPF_EVENTS y
+    # set_kernel_config CONFIG_DEBUG_INFO y
+    # set_kernel_config CONFIG_DEBUG_INFO_BTF y
+    # set_kernel_config CONFIG_KPROBE_EVENTS y
+    # set_kernel_config CONFIG_BPF_EVENTS y
 
-    # Optional: netkit (honk falls back to veth)
+    # Optional: netkit
     set_kernel_config CONFIG_NETKIT y
 
     if grep -qx 'CONFIG_PACKAGE_dae=y' .config; then
@@ -142,41 +142,41 @@ if [ "$BUILD_FIRMWARE_VERSION" = "openwrt-25.12-honk" ]; then
     set_openwrt_config CONFIG_KERNEL_DEBUG_INFO_BTF y
     set_openwrt_config CONFIG_KERNEL_DEBUG_INFO_REDUCED n
     set_openwrt_config CONFIG_KERNEL_CGROUPS y
-    set_openwrt_config CONFIG_KERNEL_CGROUP_BPF y
+    # set_openwrt_config CONFIG_KERNEL_CGROUP_BPF y
     set_openwrt_config CONFIG_KERNEL_NAMESPACES y
     set_openwrt_config CONFIG_KERNEL_NET_NS y
     set_openwrt_config CONFIG_KERNEL_KPROBES y
-    set_openwrt_config CONFIG_KERNEL_KPROBE_EVENTS y
+    # set_openwrt_config CONFIG_KERNEL_KPROBE_EVENTS y
     set_openwrt_config CONFIG_KERNEL_BPF_EVENTS y
-    set_openwrt_config CONFIG_KERNEL_FTRACE y
-    set_openwrt_config CONFIG_KERNEL_FUNCTION_TRACER y
-    set_openwrt_config CONFIG_KERNEL_DYNAMIC_FTRACE y
+    # set_openwrt_config CONFIG_KERNEL_FTRACE y
+    # set_openwrt_config CONFIG_KERNEL_FUNCTION_TRACER y
+    # set_openwrt_config CONFIG_KERNEL_DYNAMIC_FTRACE y
 
     # eBPF / TCX datapath
-    set_kernel_config CONFIG_CGROUPS y
-    set_kernel_config CONFIG_CGROUP_BPF y
-    set_kernel_config CONFIG_NAMESPACES y
-    set_kernel_config CONFIG_NET_NS y
+    # set_kernel_config CONFIG_CGROUPS y
+    # set_kernel_config CONFIG_CGROUP_BPF y
+    # set_kernel_config CONFIG_NAMESPACES y
+    # set_kernel_config CONFIG_NET_NS y
     set_kernel_config CONFIG_NET_CLS_ACT y
+    # set_kernel_config CONFIG_NET_XGRESS y
 
     # Kernel BTF
-    set_kernel_config CONFIG_DEBUG_INFO y
-    set_kernel_config CONFIG_DEBUG_INFO_BTF y
-    set_kernel_config CONFIG_KPROBES y
-    set_kernel_config CONFIG_KPROBE_EVENTS y
-    set_kernel_config CONFIG_BPF_EVENTS y
-    set_kernel_config CONFIG_FTRACE y
-    set_kernel_config CONFIG_FUNCTION_TRACER y
-    set_kernel_config CONFIG_DYNAMIC_FTRACE y
+    # set_kernel_config CONFIG_DEBUG_INFO y
+    # set_kernel_config CONFIG_DEBUG_INFO_BTF y
+    # set_kernel_config CONFIG_KPROBES y
+    # set_kernel_config CONFIG_KPROBE_EVENTS y
+    # set_kernel_config CONFIG_BPF_EVENTS y
+    # set_kernel_config CONFIG_FTRACE y
+    # set_kernel_config CONFIG_FUNCTION_TRACER y
+    # set_kernel_config CONFIG_DYNAMIC_FTRACE y
 
-    # Optional: netkit (honk falls back to veth)
+    # Optional: netkit
     set_kernel_config CONFIG_NETKIT y
 
     # Netfilter framework
     set_kernel_config CONFIG_NETFILTER y
 
     # Connection tracking
-    # m
     set_kernel_config CONFIG_NF_CONNTRACK y
 
     # nftables / NFQUEUE
