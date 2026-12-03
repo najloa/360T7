@@ -203,6 +203,12 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
+      - name: 复制定制配置文件到 > .config
+        if: inputs.openwrt_config != 'true'
+        working-directory: openwrt
+        run: |
+          cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
+
       - name: 修改 DAE & HONK 软件包
         if: inputs.openwrt_version == 'openwrt-25.12-dae' || inputs.openwrt_version == 'openwrt-25.12-honk'
         env:
@@ -218,12 +224,6 @@ jobs:
         working-directory: openwrt
         run: |
           sh "$GITHUB_WORKSPACE/scripts/patch-passwall.sh"
-
-      - name: 复制默认配置文件到 > .config
-        if: inputs.openwrt_config != 'true'
-        working-directory: openwrt
-        run: |
-          cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
 
       - name: 使用 SmartDNS 官方版本
         working-directory: openwrt
