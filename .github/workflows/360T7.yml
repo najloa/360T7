@@ -45,7 +45,7 @@ on:
           - 'Asia/Shanghai'
           - 'UTC'
       config_upload:
-        description: '上传配置文件'
+        description: '保留最终配置'
         required: true
         type: choice
         default: 'false'
