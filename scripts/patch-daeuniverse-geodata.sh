@@ -1,6 +1,23 @@
 #!/bin/sh
 set -eu
 
+# --------------移除 DAE & HONK 的 V2RAY 依赖-------------- #
+FEEDS="feeds/daeuniverse_packages"
+
+sed -i 's/ +v2ray-geoip +v2ray-geosite//' \
+    "$FEEDS/dae/Makefile" \
+    "$FEEDS/honk/Makefile"
+
+sed -i ':a;N;$!ba;s/,[[:space:]]*'\''v2ray-geoip'\'', '\''v2ray-geosite'\''//' \
+    "$FEEDS/luci-lib-daeuniverse/htdocs/luci-static/resources/daeuniverse/service.js"
+
+perl -0pi -e '
+s/^.*v2ray-geoip\|v2ray-geosite.*\n.*\n//mg;
+s/ \\\n[[:space:]]*v2ray-geoip v2ray-geosite//g;
+s/\tcase " \$\* " in\n\t\t\*" v2ray-geoip "\*\|\*" v2ray-geosite "\*\) ;;\n\t\t\*\) return 0 ;;\n\tesac\n//g;
+' "$FEEDS/luci-lib-daeuniverse/root/usr/libexec/daeuniverse-pkg"
+# -------------------------------------------------------- #
+
 ROOT=${1:-"$PWD/feeds/daeuniverse_packages"}
 [ -d "$ROOT" ] || {
 	printf '错误：找不到 feeds 目录：%s\n' "$ROOT" >&2
