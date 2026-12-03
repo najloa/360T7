@@ -203,8 +203,8 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
-      - name: 复制定制配置文件到 > .config
-        if: inputs.openwrt_config != 'true'
+      - name: 复制预设配置文件到 > .config
+        if: ${{ !cancelled() && inputs.openwrt_config == 'false' }}
         working-directory: openwrt
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
