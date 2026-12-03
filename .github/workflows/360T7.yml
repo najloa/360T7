@@ -204,7 +204,7 @@ jobs:
             prepare log_file=prepare
 
       - name: 复制预设配置文件到 > .config
-        if: ${{ !cancelled() && inputs.openwrt_config == 'false' }}
+        if: inputs.openwrt_config != 'true'
         working-directory: openwrt
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
@@ -215,7 +215,10 @@ jobs:
           BUILD_FIRMWARE_VERSION: ${{ inputs.openwrt_version }}
         working-directory: openwrt
         run: |
-          sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
+          if [[ "${{ inputs.openwrt_config }}" != "true" ]]; then
+            sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
+          fi
+
           sh "$GITHUB_WORKSPACE/scripts/patch-daeuniverse-geodata.sh" \
             "$PWD/feeds/daeuniverse_packages"
 
