@@ -1,4 +1,4 @@
-name: 360T7 固件构建发布
+name: 360T7 固件构建发布全流程
 
 on:
   workflow_dispatch:
@@ -238,7 +238,13 @@ jobs:
             https://github.com/pymumu/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
 
-      - name: 远程生成配置文件【cd openwrt && make menuconfig】【sudo touch /continue】
+      - name: SSH 常用命令
+        if: inputs.openwrt_config == 'true'
+        run: |
+          echo "cd openwrt && make menuconfig"
+          echo "sudo touch /continue"
+
+      - name: SSH 远程生成配置文件
         if: inputs.openwrt_config == 'true'
         uses: Warpbuilds/action-debugger@v2
         timeout-minutes: 50
