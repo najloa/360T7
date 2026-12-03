@@ -209,19 +209,6 @@ jobs:
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
 
-      - name: 修改 DAE & HONK 软件包
-        if: inputs.openwrt_version == 'openwrt-25.12-dae' || inputs.openwrt_version == 'openwrt-25.12-honk'
-        env:
-          BUILD_FIRMWARE_VERSION: ${{ inputs.openwrt_version }}
-        working-directory: openwrt
-        run: |
-          if [[ "${{ inputs.openwrt_config }}" != "true" ]]; then
-            sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
-          fi
-
-          sh "$GITHUB_WORKSPACE/scripts/patch-daeuniverse-geodata.sh" \
-            "$PWD/feeds/daeuniverse_packages"
-
       - name: 修改 PASSWALL 软件包
         if: inputs.openwrt_version == 'openwrt-25.12'
         working-directory: openwrt
@@ -240,6 +227,13 @@ jobs:
           git clone --depth 1 \
             https://github.com/pymumu/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
+
+      - name: 修改 DAE & HONK 软件包
+        if: inputs.openwrt_version == 'openwrt-25.12-dae' || inputs.openwrt_version == 'openwrt-25.12-honk'
+        working-directory: openwrt
+        run: |
+          sh "$GITHUB_WORKSPACE/scripts/patch-daeuniverse-geodata.sh" \
+            "$PWD/feeds/daeuniverse_packages"
 
       - name: SSH 常用命令
         if: inputs.openwrt_config == 'true'
@@ -271,6 +265,14 @@ jobs:
             git commit -m "Update firmware config: $BUILD_FIRMWARE_VERSION"
             git push origin "HEAD:$GITHUB_REF"
           fi
+
+      - name: 准备 DAE & HONK 软件包
+        if: inputs.openwrt_version == 'openwrt-25.12-dae' || inputs.openwrt_version == 'openwrt-25.12-honk'
+        env:
+          BUILD_FIRMWARE_VERSION: ${{ inputs.openwrt_version }}
+        working-directory: openwrt
+        run: |
+          sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
 
       - name: 下载编译依赖
         if: inputs.openwrt_source == 'openwrt'
