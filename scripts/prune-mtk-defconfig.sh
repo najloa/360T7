@@ -186,6 +186,8 @@ MEMORY_MEASURE_DISABLE_SYMBOLS=(
     "CONFIG_PACKAGE_procps-ng"
     "CONFIG_PACKAGE_procps-ng-slabtop"
     "CONFIG_PACKAGE_procps-ng-pmap"
+    "CONFIG_KERNEL_PERF_EVENTS"
+    "CONFIG_KERNEL_PROFILING"
 )
 
 echo "========== Disabling memory-measurement options =========="
@@ -233,8 +235,8 @@ should_remove_package() {
             return 0
             ;;
 
-        # Memory-footprint diagnostics enabled by MediaTek's memory_measure hook.
-        procps-ng|procps-ng-slabtop|procps-ng-pmap)
+        # Memory diagnostics, packet capture and MediaTek memory-dump helper.
+        procps-ng|procps-ng-slabtop|procps-ng-pmap|kmod-memdump-cfg|libpcap|tcpdump)
             return 0
             ;;
 
@@ -301,6 +303,9 @@ should_remove_package() {
 }
 
 echo "========== Pruning selected packages =========="
+# Override the package's MediaTek-target default selection explicitly.
+disable_symbol "CONFIG_PACKAGE_kmod-memdump-cfg"
+
 mapfile -t PACKAGE_SYMBOLS < <(
     awk '
         /^CONFIG_PACKAGE_[A-Za-z0-9_.+-]+=(y|m)$/ {
@@ -334,8 +339,9 @@ import sys
 base = Path(sys.argv[1])
 platform_rules = base / "rules"
 wifi_rules = base / "mac80211" / "rules"
+memdump_makefile = base / "files" / "package" / "mtk" / "memdump_cfg" / "Makefile"
 
-for path in (platform_rules, wifi_rules):
+for path in (platform_rules, wifi_rules, memdump_makefile):
     if not path.is_file():
         raise SystemExit(f"ERROR: Missing Unified Autobuild rules file: {path}")
 
@@ -394,7 +400,7 @@ def patch_platform_rules(text: str) -> str:
         text,
     )
 
-    # Explicitly disable unused external PHY/switch, sensor and emulation drivers.
+    # Explicitly disable unused PHY/switch, sensor, emulation and memory-dump features.
     disable = [
         "CONFIG_AIR_EN8811H_PHY", "CONFIG_AIR_EN8811H_PHY_DEBUGFS",
         "CONFIG_AN8855_GSW", "CONFIG_NET_DSA_MXL862",
@@ -403,6 +409,11 @@ def patch_platform_rules(text: str) -> str:
         "CONFIG_AIROHA_AN8801_PHY", "CONFIG_AIR_AN8811HB_PHY",
         "CONFIG_AIR_AN8811HB_PHY_DEBUGFS", "CONFIG_IIO", "CONFIG_ZTS8032",
         "CONFIG_ZTS8232", "CONFIG_THERMAL_EMULATION",
+        "CONFIG_MTK_EMIMPU", "CONFIG_PHY_MTK_PCIE", "CONFIG_MTK_DEVAPC",
+        "CONFIG_PTP_1588_CLOCK", "CONFIG_LEDS_PWM_MULTICOLOR",
+        "CONFIG_MTK_ATF_MEMDUMP", "CONFIG_ARM64_PSEUDO_NMI",
+        "CONFIG_ARM64_DEBUG_PRIORITY_MASKING", "CONFIG_CRASH_DUMP",
+        "CONFIG_KERNEL_PERF_EVENTS", "CONFIG_KERNEL_PROFILING",
     ]
     for symbol in disable:
         text = re.sub(
@@ -433,7 +444,22 @@ def patch_wifi_rules(text: str) -> str:
     return text
 
 
-for path, patcher in ((platform_rules, patch_platform_rules), (wifi_rules, patch_wifi_rules)):
+def patch_memdump_makefile(text: str) -> str:
+    # Do not automatically select memdump-cfg for every MediaTek target.
+    line = "  DEFAULT:=y if TARGET_mediatek"
+    count = text.splitlines().count(line)
+    if count > 1:
+        raise SystemExit("ERROR: Multiple memdump-cfg default-selection lines found")
+    if count == 1:
+        text = "\n".join(x for x in text.split("\n") if x != line)
+    return text
+
+
+for path, patcher in (
+    (platform_rules, patch_platform_rules),
+    (wifi_rules, patch_wifi_rules),
+    (memdump_makefile, patch_memdump_makefile),
+):
     original = path.read_text()
     updated = patcher(original)
     if updated != original:
