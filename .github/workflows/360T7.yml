@@ -355,8 +355,8 @@ jobs:
       - name: 发布固件
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ inputs.openwrt_version }}
-          name: ${{ inputs.openwrt_version }}-${{ steps.release.outputs.date }}
+          tag_name: ${{ inputs.openwrt_version }}${{ inputs.openwrt_source == 'mediatek-sdk' && '-mtk' || '' }}
+          name: ${{ inputs.openwrt_version }}${{ inputs.openwrt_source == 'mediatek-sdk' && '-mtk' || '' }}-${{ steps.release.outputs.date }}
           files: |
             ${{ steps.release.outputs.firmware }}/*.itb
             ${{ steps.release.outputs.firmware }}/*.fip
