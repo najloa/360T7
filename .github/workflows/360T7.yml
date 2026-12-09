@@ -210,6 +210,7 @@ jobs:
         working-directory: openwrt
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
+          make defconfig
 
       - name: 修改 PASSWALL 软件包
         if: inputs.openwrt_version == 'openwrt-25.12'
@@ -369,4 +370,4 @@ jobs:
           token: ${{ github.token }}
           repository: ${{ github.repository }}
           retain_days: 0
-          keep_minimum_runs: 0
+          keep_minimum_runs: 1
