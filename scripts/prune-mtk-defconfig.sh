@@ -28,9 +28,10 @@ readonly DEFCONFIGS=(
 )
 readonly PLATFORM_RULES="${BASE_DIR}/rules"
 readonly WIFI_RULES="${BASE_DIR}/mac80211/rules"
+readonly GLOBAL_RULES="${FEEDS_ROOT}/autobuild/unified/rules"
 readonly MEMDUMP_MAKEFILE="${BASE_DIR}/files/package/mtk/memdump_cfg/Makefile"
 
-for file in "${DEFCONFIGS[@]}" "$PLATFORM_RULES" "$WIFI_RULES" "$MEMDUMP_MAKEFILE"; do
+for file in "${DEFCONFIGS[@]}" "$PLATFORM_RULES" "$WIFI_RULES" "$GLOBAL_RULES" "$MEMDUMP_MAKEFILE"; do
     if [[ ! -f "$file" ]]; then
         printf 'ERROR: Expected MTK 25.12 file is missing: %s\n' "$file" >&2
         exit 1
@@ -64,7 +65,7 @@ readonly PACKAGE_GLOBS=(
     'mt7986-wo-firmware' 'mt7988-wo-firmware' 'kmod-mt7986-firmware'
     'kmod-mt7990-firmware' 'kmod-mt7992*' 'kmod-mt7996*'
 
-    # 内存测量、性能分析与抓包工具。tcpdump/libpcap 按要求强制精简。
+    # 内存测量、性能分析与抓包工具。tcpdump/libpcap 强制精简。
     'procps-ng' 'procps-ng-slabtop' 'procps-ng-pmap' 'kmod-memdump-cfg'
     'libpcap' 'tcpdump' 'perf' 'atenl' 'mt76-test' 'CFG80211_TESTMODE'
 
@@ -88,12 +89,11 @@ readonly PACKAGE_GLOBS=(
     # 旧版 iptables 防火墙扩展；本配置使用 firewall4/nftables。
     'ip6tables-zz-legacy' 'iptables-zz-legacy' 'iptables-mod-*' 'kmod-ipt-*'
 
-    # 未使用的 SMB、mDNS、无线中继/组播代理和 6 GHz AFC 服务。
+    # 未使用的 SMB、mDNS、组播代理和 6 GHz AFC 服务；保留 relayd 无线中继。
     'ksmbd-server' 'luci-app-ksmbd' 'wsdd2' 'kmod-fs-ksmbd'
-    'avahi-*' 'luci-app-omcproxy' 'luci-app-udpxy' 'relayd'
-    'luci-proto-relay' 'afcd'
+    'avahi-*' 'luci-app-omcproxy' 'luci-app-udpxy' 'afcd'
 
-    # 文件传输客户端/服务端。TFTP 按要求强制精简。
+    # 文件传输客户端/服务端强制精简。
     'lftp' 'tftp*' 'atftp*' 'luci-app-tftp'
 )
 
@@ -134,6 +134,7 @@ config_files = defconfigs + ([selected_config] if selected_config else [])
 platform_rules = base / "rules"
 wifi_rules = base / "mac80211" / "rules"
 memdump_makefile = base / "files/package/mtk/memdump_cfg/Makefile"
+global_rules = base.parent / "rules"
 
 patterns = os.environ["PRUNE_PACKAGE_GLOBS_TEXT"].splitlines()
 symbols = os.environ["PRUNE_DISABLE_SYMBOLS_TEXT"].splitlines()
@@ -154,17 +155,26 @@ def atomic_write(path: Path, text: str) -> None:
 
 
 def set_disabled(symbol: str) -> bool:
-    """删除各层中的重复赋值，并在最具体一层写入唯一的禁用项。"""
+    """清除继承层中的重复定义，只在最终覆盖层写入禁用项。"""
     assignment = re.compile(r"^" + re.escape(symbol) + r"=")
     unset = f"# {symbol} is not set"
     changed = False
+
     for file in config_files:
         lines = file.read_text(encoding="utf-8").splitlines()
         kept = [line for line in lines if not assignment.match(line) and line != unset]
         if kept != lines:
             atomic_write(file, "\n".join(kept) + "\n")
             changed = True
-    for file in config_files:
+
+    # Defconfig inheritance is resolved from broad to specific: only the last
+    # (wifi6_nic) layer needs the explicit unset. A separately supplied .config
+    # is also an input layer and must receive the override.
+    override_files = [defconfigs[-1]]
+    if selected_config:
+        override_files.append(selected_config)
+
+    for file in override_files:
         lines = file.read_text(encoding="utf-8").splitlines()
         if unset not in lines:
             lines.append(unset)
@@ -173,40 +183,100 @@ def set_disabled(symbol: str) -> bool:
     return changed
 
 
-def remove_hook_line(text: str, exact: str) -> tuple[str, bool]:
+
+def replace_exact_line(text: str, line: str, replacement: str | None = None) -> tuple[str, bool]:
+    """精确处理一条独立规则；重复匹配视为 feed 结构变化。"""
     lines = text.splitlines()
-    kept = [line for line in lines if line.strip() != exact]
-    return "\n".join(kept) + "\n", kept != lines
+    hits = [i for i, item in enumerate(lines) if item.strip() == line]
+    if len(hits) > 1:
+        raise SystemExit(f"ERROR: Duplicate rule line: {line}")
+    if not hits:
+        return text, False
+    index = hits[0]
+    if replacement is None:
+        del lines[index]
+    else:
+        lines[index] = replacement
+    return "\n".join(lines) + "\n", True
 
 
-def remove_function_lines(text: str, function: str, lines_to_remove: set[str]) -> tuple[str, bool]:
-    """只删除指定 shell 函数中的命令，保留其它逻辑。"""
-    start_re = re.compile(r"^" + re.escape(function) + r"\s*\(\s*\)\s*\{")
-    lines = text.splitlines()
+def function_range(lines: list[str], function: str, required: bool = True):
+    """定位目标函数；本脚本只处理 MTK rules 中以独立 } 结束的函数。"""
+    start_re = re.compile(r"^[ \t]*" + re.escape(function) + r"[ \t]*\([ \t]*\)[ \t]*\{[ \t]*$")
     starts = [i for i, line in enumerate(lines) if start_re.match(line)]
-    if len(starts) != 1:
-        raise SystemExit(f"ERROR: Expected exactly one {function}() in MTK rules; found {len(starts)}")
+    if len(starts) > 1:
+        raise SystemExit(f"ERROR: Multiple definitions of {function}()")
+    if not starts:
+        if required:
+            raise SystemExit(f"ERROR: Missing function {function}()")
+        return None
     start = starts[0]
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip() == "}"), None)
-    if end is None:
-        raise SystemExit(f"ERROR: Unterminated {function}() in MTK rules")
-    kept = [line for line in lines[start:end + 1] if line.strip() not in lines_to_remove]
-    changed = len(kept) != end - start + 1
-    lines[start:end + 1] = kept
-    return "\n".join(lines) + "\n", changed
+    ends = [i for i in range(start + 1, len(lines)) if re.match(r"^[ \t]*\}[ \t]*$", lines[i])]
+    if not ends:
+        raise SystemExit(f"ERROR: Unterminated function {function}()")
+    end = ends[0]
+    return start, end
+
+
+def ensure_function_body(text: str, function: str) -> str:
+    """若精简后函数只剩注释/空行，补一个 POSIX shell 空操作。"""
+    lines = text.splitlines()
+    start, end = function_range(lines, function, required=True)
+    commands = [
+        line.strip() for line in lines[start + 1:end]
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if not commands:
+        lines.insert(end, "\t:")
+    return "\n".join(lines) + "\n"
 
 
 def remove_function(text: str, function: str) -> tuple[str, bool]:
-    pattern = re.compile(
-        r"(?ms)^" + re.escape(function) + r"\s*\(\s*\)\s*\{.*?^\}\s*\n?"
-    )
-    matches = list(pattern.finditer(text))
-    if len(matches) > 1:
-        raise SystemExit(f"ERROR: Multiple definitions of {function}() in MTK rules")
-    if not matches:
+    lines = text.splitlines()
+    bounds = function_range(lines, function, required=False)
+    if bounds is None:
         return text, False
-    match = matches[0]
-    return text[:match.start()] + text[match.end():], True
+    start, end = bounds
+    del lines[start:end + 1]
+    return "\n".join(lines) + "\n", True
+
+
+def edit_function(
+    text: str,
+    function: str,
+    remove_exact: set[str] | None = None,
+    remove_prefixes: tuple[str, ...] = (),
+    append_lines: tuple[str, ...] = (),
+) -> tuple[str, bool]:
+    """只编辑指定函数体；不重写函数、不触碰其它 hook。"""
+    lines = text.splitlines()
+    bounds = function_range(lines, function, required=True)
+    start, end = bounds
+    body = lines[start:end + 1]
+    kept = []
+    removed = []
+    for line in body:
+        stripped = line.strip()
+        if (remove_exact and stripped in remove_exact) or any(
+            stripped.startswith(prefix) for prefix in remove_prefixes
+        ):
+            removed.append(stripped)
+            continue
+        kept.append(line)
+    if remove_exact:
+        for command in remove_exact:
+            count = sum(1 for line in body if line.strip() == command)
+            if count > 1:
+                raise SystemExit(f"ERROR: Duplicate command in {function}(): {command}")
+    for command in append_lines:
+        count = sum(1 for line in kept if line.strip() == command)
+        if count > 1:
+            raise SystemExit(f"ERROR: Duplicate command in {function}(): {command}")
+        if count == 0:
+            kept.insert(-1, "\t" + command)
+    changed = kept != body
+    lines[start:end + 1] = kept
+    return "\n".join(lines) + "\n", changed
 
 
 # 只扫描继承层中实际启用的软件包，再按包名通配模式匹配。
@@ -230,105 +300,138 @@ for package in sorted(enabled_packages):
 for symbol in symbols:
     set_disabled(symbol)
 
-# MTK hook 会为 eMMC QVL 测试重新启用 fio/lsblk/sfdisk/mmc-utils。
-# 只移除这四条命令，保留函数以及将来可能加入的其它逻辑。
-text = platform_rules.read_text(encoding="utf-8")
-text, changed = remove_function_lines(
-    text,
+# -------------------------------------------------------------------------
+# 精简 Unified Autobuild rules：只处理明确不需要的功能。
+# unified/rules 仅用于确认通用 wifi_change_kernel_config hook 仍存在，
+# 不修改它；它是 Wi-Fi 层共享扩展点，不属于 coredump 专用 hook。
+# -------------------------------------------------------------------------
+
+global_text = global_rules.read_text(encoding="utf-8")
+if "wifi_change_kernel_config" not in global_text:
+    raise SystemExit("ERROR: Generic wifi_change_kernel_config hook is missing from unified/rules")
+
+platform_text = platform_rules.read_text(encoding="utf-8")
+
+# A. 保留 platform_change_openwrt_config()，只删除 360T7 不需要的 eMMC QVL 项。
+platform_text, _ = edit_function(
+    platform_text,
     "platform_change_openwrt_config",
-    {
+    remove_exact={
         "openwrt_config_enable CONFIG_PACKAGE_fio",
         "openwrt_config_enable CONFIG_PACKAGE_lsblk",
         "openwrt_config_enable CONFIG_PACKAGE_sfdisk",
         "openwrt_config_enable CONFIG_PACKAGE_mmc-utils",
     },
 )
-if changed:
-    atomic_write(platform_rules, text)
+platform_text = ensure_function_body(platform_text, "platform_change_openwrt_config")
 
-# memory_measure.sh 会重新启用 pmap/slabtop 及其内核测量选项，因此移除该 hook。
-text = platform_rules.read_text(encoding="utf-8")
-text, changed = remove_hook_line(text, ". ${ab_global}/memory_measure.sh")
-if changed:
-    atomic_write(platform_rules, text)
+# B. memory_measure.sh 会在 prepare 阶段重新启用 slabtop/pmap 和内核测量配置。
+platform_text, _ = replace_exact_line(
+    platform_text, ". ${ab_global}/memory_measure.sh"
+)
 
-# 移除可选的 KDB 内核调试器和外置 PHY 固件 hook。
-# 保留 MTK 基础网络、流量卸载及 Wi-Fi 启动校准命令。
-text = platform_rules.read_text(encoding="utf-8")
-for hook_line in (
+# C. 删除独立的 KDB 与外置 PHY 固件安装功能：hook 和实现成对删除。
+for hook in (
     "list_add_after $(hooks autobuild_prepare) filogic_change_kernel_config change_kernel_kdb_config",
     "list_append $(hooks autobuild_prepare) airoha_firmware_install",
     "list_add_after $(hooks autobuild_prepare) airoha_firmware_install copy_phy_firmware",
 ):
-    text, _ = remove_hook_line(text, hook_line)
-for function in ("change_kernel_kdb_config", "airoha_firmware_install", "copy_phy_firmware"):
-    text, _ = remove_function(text, function)
-text = re.sub(r"(?m)^[ \t]*extra_firmware(?:\+)?=.*\n", "", text)
-text = re.sub(
-    r"(?m)^[ \t]*kernel_config_enable CONFIG_EXTRA_FIRMWARE(?:_DIR)?(?:[ \t]+.*)?\n",
-    "",
-    text,
-)
+    platform_text, _ = replace_exact_line(platform_text, hook)
 
-# 下列选项对应诊断功能或 360T7 不具备的外设。
-# 暂时保留 DEVAPC、EMIMPU、PCIe PHY；需要针对本机验证后再决定是否关闭。
+# 同时清理 KDB 函数前的说明注释，避免留下失效的调试操作指引。
+kdb_comment_start = "# KDB (Kernel Debugger) is a built-in Linux kernel debugger"
+kdb_function_start = "change_kernel_kdb_config() {"
+if kdb_comment_start in platform_text and kdb_function_start in platform_text:
+    comment_start = platform_text.index(kdb_comment_start)
+    function_start = platform_text.index(kdb_function_start, comment_start)
+    platform_text = platform_text[:comment_start] + platform_text[function_start:]
+
+for function in (
+    "change_kernel_kdb_config",
+    "airoha_firmware_install",
+    "copy_phy_firmware",
+):
+    platform_text, _ = remove_function(platform_text, function)
+
+# D. filogic_change_kernel_config() 保留基础配置、流量卸载前置配置、
+#    安全配置所需的上下文和 Wi-Fi 校准；只删外置 PHY 固件及不适用硬件项。
 kernel_disable = (
-    # 其它设备的 PHY 和交换芯片驱动；保留 360T7 所需的 MT753X_GSW。
+    # 其它 PHY / 交换芯片；保留 360T7 所需的 MT753X_GSW。
     "CONFIG_AIR_EN8811H_PHY", "CONFIG_AIR_EN8811H_PHY_DEBUGFS",
     "CONFIG_AN8855_GSW", "CONFIG_NET_DSA_MXL862",
     "CONFIG_NET_DSA_TAG_MXL862", "CONFIG_NET_DSA_TAG_MXL862_8021Q",
     "CONFIG_AS21XXX_PHY", "CONFIG_AQUANTIA_PHY", "CONFIG_AIROHA_AN8801_PHY",
     "CONFIG_AIR_AN8811HB_PHY", "CONFIG_AIR_AN8811HB_PHY_DEBUGFS",
 
-    # RFB 外设、传感器和硬件仿真功能。
+    # RFB 外设、传感器和硬件仿真。
     "CONFIG_SENSORS_PWM_FAN", "CONFIG_IIO", "CONFIG_ZTS8032",
     "CONFIG_ZTS8232", "CONFIG_THERMAL_EMULATION",
     "CONFIG_PTP_1588_CLOCK", "CONFIG_LEDS_PWM_MULTICOLOR",
 
-    # 内存转储、内核调试器/性能分析等开发诊断功能。
+    # 内存转储及开发诊断功能。
     "CONFIG_MTK_ATF_MEMDUMP", "CONFIG_ARM64_PSEUDO_NMI",
     "CONFIG_ARM64_DEBUG_PRIORITY_MASKING", "CONFIG_CRASH_DUMP",
     "CONFIG_KERNEL_PERF_EVENTS", "CONFIG_KERNEL_PROFILING",
 )
-for symbol in kernel_disable:
-    text = re.sub(
-        r"(?m)^[ \t]*kernel_config_enable " + re.escape(symbol) + r"(?:[ \t]+.*)?\n",
-        "",
-        text,
-    )
 
-func_re = re.compile(r"(?ms)^filogic_change_kernel_config\s*\(\s*\)\s*\{.*?^\}")
-matches = list(func_re.finditer(text))
-if len(matches) != 1:
-    raise SystemExit(
-        "ERROR: Expected exactly one filogic_change_kernel_config() in MTK rules; "
-        f"found {len(matches)}"
-    )
-body = matches[0].group(0)
-for symbol in kernel_disable:
-    command = f"\tkernel_config_disable {symbol}"
-    if command not in body:
-        body = body[:-1].rstrip() + "\n" + command + "\n}"
-text = text[:matches[0].start()] + body + text[matches[0].end():]
-atomic_write(platform_rules, text)
+remove_kernel_commands = {
+    f"kernel_config_enable {symbol}" for symbol in kernel_disable
+}
+platform_text, _ = edit_function(
+    platform_text,
+    "filogic_change_kernel_config",
+    remove_exact=remove_kernel_commands,
+    remove_prefixes=(
+        "extra_firmware=",
+        "extra_firmware+=",
+        "kernel_config_enable CONFIG_EXTRA_FIRMWARE ",
+        "kernel_config_enable CONFIG_EXTRA_FIRMWARE_DIR ",
+    ),
+    append_lines=tuple(f"kernel_config_disable {symbol}" for symbol in kernel_disable),
+)
 
-# 移除未使用的 relayd 无线中继 hook。
-# 保留 Wi-Fi coredump hook 和 feeds 初始化 hook。
-text = wifi_rules.read_text(encoding="utf-8")
-text, changed = remove_hook_line(
-    text,
-    "list_add_after $(hooks autobuild_prepare) variant_change_openwrt_config change_openwrt_relayd_conf",
+# Only strip extra_firmware variable assignments if the feed has placed them
+# outside filogic_change_kernel_config(); never remove unrelated assignments.
+platform_text = re.sub(
+    r"(?m)^[ \t]*extra_firmware(?:\+)?=.*(?:\n|$)", "", platform_text
 )
-text, function_changed = remove_function_lines(
-    text,
-    "change_openwrt_relayd_conf",
-    {
-        "openwrt_config_enable CONFIG_PACKAGE_relayd",
-        "openwrt_config_enable CONFIG_PACKAGE_luci-proto-relay",
-    },
+platform_text = re.sub(
+    r"(?m)^[ \t]*kernel_config_enable CONFIG_EXTRA_FIRMWARE(?:_DIR)?(?:[ \t]+.*)?(?:\n|$)",
+    "", platform_text
 )
-if changed or function_changed:
-    atomic_write(wifi_rules, text)
+
+# E. mac80211: delete the coredump hook and its complete implementation.
+#    Keep kasan.sh, relayd hook/function, and Wi-Fi feed initialization.
+wifi_text = wifi_rules.read_text(encoding="utf-8")
+wifi_text, _ = replace_exact_line(
+    wifi_text,
+    "list_add_after $(hooks autobuild_prepare) wifi_change_kernel_config change_kernel_coredump_conf",
+)
+wifi_text, _ = remove_function(wifi_text, "change_kernel_coredump_conf")
+
+# relayd is intentionally preserved: the package patterns above do not remove
+# relayd/luci-proto-relay, and this hook keeps them enabled in the final .config.
+
+# Validate all three rule files before writing any of them. `bash -n` catches
+# broken function boundaries and malformed hook edits.
+for label, text in (
+    ("autobuild/unified/filogic/rules", platform_text),
+    ("autobuild/unified/filogic/mac80211/rules", wifi_text),
+):
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".sh") as tmp:
+        tmp.write(text)
+        tmp.flush()
+        import subprocess
+        result = subprocess.run(
+            ["bash", "-n", tmp.name], capture_output=True, text=True
+        )
+    if result.returncode:
+        raise SystemExit(
+            f"ERROR: Shell syntax validation failed for {label}:\n{result.stderr}"
+        )
+
+atomic_write(platform_rules, platform_text)
+atomic_write(wifi_rules, wifi_text)
 
 # memdump-cfg Makefile 默认对所有 MediaTek 目标启用该包；只改 defconfig 不够，
 # 因此同时移除这个默认选择，避免它在 Kconfig 阶段被重新选中。
@@ -347,9 +450,10 @@ for package in sorted(removed):
 print("已关闭的 BusyBox/诊断配置：")
 for symbol in symbols:
     print(f"  - {symbol}")
-print("已保留 MT7981 Wi-Fi/WO 固件；设备型号仍由 .config 选择。")
-print("已保留 CONFIG_MTK_DEVAPC、CONFIG_MTK_EMIMPU 和 CONFIG_PHY_MTK_PCIE；")
-print("如需精简这些选项，请先针对 360T7 验证，再作决定。")
+print("已保留 MT7981 Wi-Fi/WO 固件及 relayd/luci-proto-relay；设备型号仍由 .config 选择。")
+print("已保留 CONFIG_MTK_DEVAPC、CONFIG_MTK_EMIMPU 和 CONFIG_PHY_MTK_PCIE。")
+print("已删除 coredump、KDB、外置 PHY 固件安装及 memory_measure hook。")
+print("autobuild/unified/rules 未修改；通用 wifi_change_kernel_config hook 保留。")
 if selected_config:
     print(f"已同步精简工作流将加载的配置文件：{selected_config}")
 else:
