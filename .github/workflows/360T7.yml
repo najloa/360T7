@@ -310,10 +310,10 @@ jobs:
           #if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
           #  cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
           #    "target/linux/mediatek/patches-$kernel_patchver/"
-
+#
             # 默认启用 WED
-            echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
-          fi
+#            echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
+#          fi
 
       - name: 提取配置差异 .config > diffconfig
         if: inputs.config_upload == 'true'
