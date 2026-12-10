@@ -141,8 +141,8 @@ jobs:
 
       - name: 获取源码
         run: |
-          git clone --depth 1 \
           # git clone \
+          git clone --depth 1 \
             --branch "$BUILD_SOURCE_REPO_BRANCH" \
             "$BUILD_SOURCE_REPO_URL" openwrt
           # git -C openwrt checkout 1ae48a30b49e7bce0b4df7b0b3982ab5b2adbe11
