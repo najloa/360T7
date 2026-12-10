@@ -210,7 +210,6 @@ jobs:
         working-directory: openwrt
         run: |
           cp -f "$GITHUB_WORKSPACE/$BUILD_FIRMWARE_CONFIG" .config
-          make defconfig
 
       - name: 修改 PASSWALL 软件包
         if: inputs.openwrt_version == 'openwrt-25.12'
@@ -339,6 +338,7 @@ jobs:
         working-directory: openwrt
         run: |
           if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
+            make defconfig
             bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
               build log_file=build
           else
