@@ -277,7 +277,6 @@ jobs:
           sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
 
       - name: 下载编译依赖
-        if: inputs.openwrt_source == 'openwrt'
         working-directory: openwrt
         run: |
           make defconfig
@@ -338,7 +337,6 @@ jobs:
         working-directory: openwrt
         run: |
           if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
-            make defconfig
             bash ../mtk-openwrt-feeds/autobuild/unified/autobuild.sh \
               build log_file=build
           else
