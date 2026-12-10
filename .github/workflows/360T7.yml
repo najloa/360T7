@@ -141,11 +141,11 @@ jobs:
 
       - name: 获取源码
         run: |
-          # git clone --depth 1 \
-          git clone \
+          git clone --depth 1 \
+          # git clone \
             --branch "$BUILD_SOURCE_REPO_BRANCH" \
             "$BUILD_SOURCE_REPO_URL" openwrt
-          git -C openwrt checkout 1ae48a30b49e7bce0b4df7b0b3982ab5b2adbe11
+          # git -C openwrt checkout 1ae48a30b49e7bce0b4df7b0b3982ab5b2adbe11
 
       - name: 执行 DIY1
         working-directory: openwrt
@@ -307,9 +307,9 @@ jobs:
           cp "$GITHUB_WORKSPACE/scripts/999-002-mt7915-reduce-rx-ring-size.patch" \
             package/kernel/mt76/patches/
 
-          if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
-            cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
-              "target/linux/mediatek/patches-$kernel_patchver/"
+          #if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
+          #  cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
+          #    "target/linux/mediatek/patches-$kernel_patchver/"
 
             # 默认启用 WED
             echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
