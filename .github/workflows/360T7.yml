@@ -141,11 +141,11 @@ jobs:
 
       - name: 获取源码
         run: |
-          # git clone --depth 1 \
-          git clone \
+          # git clone \
+          git clone --depth 1 \
             --branch "$BUILD_SOURCE_REPO_BRANCH" \
             "$BUILD_SOURCE_REPO_URL" openwrt
-          git -C openwrt checkout 8716197c430750245d2512d2cef6113578528071
+          # git -C openwrt checkout 8716197c430750245d2512d2cef6113578528071
 
       - name: 执行 DIY1
         working-directory: openwrt
@@ -308,8 +308,8 @@ jobs:
             package/kernel/mt76/patches/
 
           if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
-            cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
-              "target/linux/mediatek/patches-$kernel_patchver/"
+            # cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
+            #   "target/linux/mediatek/patches-$kernel_patchver/"
 
             # 默认启用 WED
             echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
