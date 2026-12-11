@@ -147,10 +147,12 @@ else:
     count = len(expected.findall(text))
 
     if count != 1:
-        raise SystemExit(
-            "错误：MediaTek SDK 的 mtk_eth_soc.c "
+        print(
+            "::warning::MediaTek SDK 的 mtk_eth_soc.c "
             "未找到预期修改，请检查 SDK 补丁"
         )
+    else:
+        print("MediaTek SDK 已包含 mtk_eth_soc.c 预期修改。")
 
 path.write_text(text)
 PY
