@@ -288,32 +288,17 @@ jobs:
         if: startsWith(inputs.openwrt_version, 'openwrt-')
         working-directory: openwrt
         run: |
-          kernel_patchver=$(sed -n \
-            's/^KERNEL_PATCHVER:=//p' \
-            target/linux/mediatek/Makefile | head -n 1)
+          bash "$GITHUB_WORKSPACE/scripts/patch-mtk-wed.sh" \
+            "$BUILD_FIRMWARE_SOURCE"
 
-          if [[ -z "$kernel_patchver" ]]; then
-            echo "::error::无法确定 KERNEL_PATCHVER"
-            exit 1
-          fi
-
-          mkdir -p \
-            "target/linux/mediatek/patches-$kernel_patchver" \
-            package/kernel/mt76/patches
-
-          cp "$GITHUB_WORKSPACE/scripts/999-001-mtk-wed-reduce-rx-ring-size.patch" \
-            "target/linux/mediatek/patches-$kernel_patchver/"
-
-          cp "$GITHUB_WORKSPACE/scripts/999-002-mt7915-reduce-rx-ring-size.patch" \
-            package/kernel/mt76/patches/
-
-          if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
-            # cp "$GITHUB_WORKSPACE/scripts/999-003-mtk-eth.patch" \
-            #   "target/linux/mediatek/patches-$kernel_patchver/"
-
-            # 默认启用 WED
-            echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
-          fi
+      - name: 上传 WED 和 mt76 补丁参考文件
+        if: startsWith(inputs.openwrt_version, 'openwrt-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: mtk-wed-mt76-patch-reference
+          path: wed-patch-reference/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: 提取配置差异 .config > diffconfig
         if: inputs.config_upload == 'true'
