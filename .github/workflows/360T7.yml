@@ -145,7 +145,7 @@ jobs:
           git clone \
             --branch "$BUILD_SOURCE_REPO_BRANCH" \
             "$BUILD_SOURCE_REPO_URL" openwrt
-          git -C openwrt checkout a77c388891928ed7e64edbaca8c77eae9851eecc
+          git -C openwrt checkout 8716197c430750245d2512d2cef6113578528071
 
       - name: 执行 DIY1
         working-directory: openwrt
