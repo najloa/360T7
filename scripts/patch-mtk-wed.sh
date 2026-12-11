@@ -13,9 +13,7 @@ esac
 
 # 官方 OpenWrt 需要准备内核源码；
 # MediaTek SDK 已经在前面的步骤中完成 prepare。
-if [[ "$SOURCE" == "openwrt" ]]; then
-  make target/linux/prepare -j1
-fi
+make target/linux/prepare -j1
 
 # 定位 Linux 内核源码
 LINUX_DIR=$(find build_dir/target-* -type f \
