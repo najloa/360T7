@@ -52,6 +52,14 @@ on:
         options:
           - 'false'
           - 'true'
+      generate_patch:
+        description: '生成 WED / mt76 补丁'
+        required: true
+        type: choice
+        default: 'false'
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: write
@@ -77,10 +85,29 @@ jobs:
         env:
           BUILD_FIRMWARE_VERSION: ${{ inputs.openwrt_version }}
           BUILD_FIRMWARE_SOURCE: ${{ inputs.openwrt_source }}
+          BUILD_GENERATE_PATCH: ${{ inputs.generate_patch }}
+          BUILD_OPENWRT_CONFIG: ${{ inputs.openwrt_config }}
         run: |
           if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" && "$BUILD_FIRMWARE_VERSION" != openwrt-* ]]; then
             echo "::error::MediaTek SDK 仅支持 OpenWrt 版本"
             exit 1
+          fi
+
+          if [[ "$BUILD_GENERATE_PATCH" == "true" ]]; then
+            if [[ "$BUILD_FIRMWARE_VERSION" != openwrt-* ]]; then
+              echo "::error::补丁生成模式仅支持 OpenWrt 版本"
+              exit 1
+            fi
+
+            if [[ "$BUILD_OPENWRT_CONFIG" == "true" ]]; then
+              echo "::error::补丁生成模式不能同时启用 SSH 配置模式"
+              exit 1
+            fi
+
+            if [[ "$GITHUB_REF_TYPE" != "branch" ]]; then
+              echo "::error::补丁生成模式必须从分支运行"
+              exit 1
+            fi
           fi
 
           case "$BUILD_FIRMWARE_VERSION" in
@@ -141,11 +168,9 @@ jobs:
 
       - name: 获取源码
         run: |
-          # git clone \
           git clone --depth 1 \
             --branch "$BUILD_SOURCE_REPO_BRANCH" \
             "$BUILD_SOURCE_REPO_URL" openwrt
-          # git -C openwrt checkout 8716197c430750245d2512d2cef6113578528071
 
       - name: 执行 DIY1
         working-directory: openwrt
@@ -205,7 +230,7 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
-      - name: 复制预设配置文件到 > .config
+      - name: 复制预设配置文件到 .config
         if: inputs.openwrt_config != 'true'
         working-directory: openwrt
         run: |
@@ -249,8 +274,6 @@ jobs:
         timeout-minutes: 50
         with:
           limit-access-to-actor: false
-          # install -Dp .config ./publish/defconfig-openwrt-25.12.config
-          # https://github.com/mxschmitt/action-tmate
 
       - name: 保存并提交配置 *.config
         if: inputs.openwrt_config == 'true'
@@ -263,7 +286,7 @@ jobs:
             echo "配置文件没有变化，无需提交。"
           else
             git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "Update firmware config: $BUILD_FIRMWARE_VERSION"
             git push origin "HEAD:$GITHUB_REF"
           fi
@@ -276,28 +299,38 @@ jobs:
         run: |
           sh "$GITHUB_WORKSPACE/scripts/prepare-daeuniverse-packages.sh"
 
-      - name: 下载编译依赖
+      - name: 配置固件
         working-directory: openwrt
         run: |
           make defconfig
-          make download -j8
-          find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -delete
 
-      - name: 安装 WED 和 mt76 修改补丁
-        if: startsWith(inputs.openwrt_version, 'openwrt-')
+      - name: 准备内核源码并生成 WED / mt76 补丁
+        if: inputs.generate_patch == 'true'
         working-directory: openwrt
         run: |
-          bash "$GITHUB_WORKSPACE/scripts/patch-mtk-wed.sh" \
-            "$BUILD_FIRMWARE_SOURCE"
+          make target/linux/prepare -j1
 
-          if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
-            # 启用 WED
-            echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
+          bash "$GITHUB_WORKSPACE/scripts/patch-mtk-wed.sh" \
+            generate "$BUILD_FIRMWARE_SOURCE"
+
+      - name: 提交 WED 和 mt76 补丁
+        if: inputs.generate_patch == 'true'
+        run: |
+          git add scripts/patches/
+
+          if git diff --cached --quiet; then
+            echo "补丁没有变化，无需提交。"
+            exit 0
           fi
 
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git commit -m "Update WED and mt76 patches"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
       - name: 上传 WED 和 mt76 补丁参考文件
-        if: startsWith(inputs.openwrt_version, 'openwrt-')
+        if: inputs.generate_patch == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: mtk-wed-mt76-patch-reference
@@ -305,14 +338,34 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: 安装 WED 和 mt76 修改补丁
+        if: inputs.generate_patch != 'true' && startsWith(inputs.openwrt_version, 'openwrt-')
+        working-directory: openwrt
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/patch-mtk-wed.sh" \
+            apply "$BUILD_FIRMWARE_SOURCE"
+
+          if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
+            # 启用 WED
+            echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
+          fi
+
+      - name: 下载编译依赖
+        if: inputs.generate_patch != 'true'
+        working-directory: openwrt
+        run: |
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -delete
+
       - name: 提取配置差异 .config > diffconfig
-        if: inputs.config_upload == 'true'
+        if: inputs.generate_patch != 'true' && inputs.config_upload == 'true'
         working-directory: openwrt
         run: |
           ./scripts/diffconfig.sh > diffconfig
 
       - name: 上传最终配置 .config
-        if: inputs.config_upload == 'true'
+        if: inputs.generate_patch != 'true' && inputs.config_upload == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: config
@@ -324,6 +377,7 @@ jobs:
           retention-days: 1
 
       - name: 编译固件
+        if: inputs.generate_patch != 'true'
         working-directory: openwrt
         run: |
           if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
@@ -334,6 +388,7 @@ jobs:
           fi
 
       - name: 准备固件发布
+        if: inputs.generate_patch != 'true'
         id: release
         run: |
           cd openwrt/bin/targets/*/*
@@ -341,6 +396,7 @@ jobs:
           echo "date=$(date +'%Y%m%d')" >> "$GITHUB_OUTPUT"
 
       - name: 发布固件
+        if: inputs.generate_patch != 'true'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.openwrt_version }}${{ inputs.openwrt_source == 'mediatek-sdk' && '-mtk' || '' }}
@@ -353,6 +409,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 清理历史工作流
+        if: inputs.generate_patch != 'true'
         uses: Mattraks/delete-workflow-runs@main
         with:
           token: ${{ github.token }}
