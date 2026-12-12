@@ -304,12 +304,10 @@ jobs:
         run: |
           make defconfig
 
-      - name: 准备内核源码并生成 WED / mt76 补丁
+      - name: 生成 WED 和 mt76 补丁
         if: inputs.generate_patch == 'true'
         working-directory: openwrt
         run: |
-          make target/linux/prepare -j1
-
           bash "$GITHUB_WORKSPACE/scripts/patch-mtk-wed.sh" \
             generate "$BUILD_FIRMWARE_SOURCE"
 
@@ -338,15 +336,14 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: 安装 WED 和 mt76 修改补丁
-        if: inputs.generate_patch != 'true' && startsWith(inputs.openwrt_version, 'openwrt-')
+      - name: 应用 WED 和 mt76 补丁
+        if: startsWith(inputs.openwrt_version, 'openwrt-') && inputs.generate_patch != 'true'
         working-directory: openwrt
         run: |
           bash "$GITHUB_WORKSPACE/scripts/patch-mtk-wed.sh" \
             apply "$BUILD_FIRMWARE_SOURCE"
 
           if [[ "$BUILD_FIRMWARE_SOURCE" == "openwrt" ]]; then
-            # 启用 WED
             echo 'options mt7915e wed_enable=Y' >> package/system/ubox/files/modules.conf
           fi
 
