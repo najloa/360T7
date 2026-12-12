@@ -332,7 +332,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mtk-wed-mt76-patch-reference
-          path: wed-patch-reference/
+          path: openwrt/wed-patch-reference/
           if-no-files-found: error
           retention-days: 7
 
