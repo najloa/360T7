@@ -129,7 +129,7 @@ install_patch() {
     exit 1
   fi
 
-  if [[ "$source_file" =~ ^999-([0-9]{3})-.*\.patch$ ]]; then
+  if [[ "${source_file##*/}" =~ ^999-([0-9]{3})-.*\.patch$ ]]; then
     sequence=$((10#${BASH_REMATCH[1]}))
   else
     echo "::error::补丁文件名不符合序号规则：$source_file"
