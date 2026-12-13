@@ -351,7 +351,6 @@ global_text, _ = replace_exact_line(
 for command in (
     "openwrt_config_enable CONFIG_COLLECT_KERNEL_DEBUG",
     "openwrt_config_enable CONFIG_DEBUG",
-    "openwrt_config_disable CONFIG_KERNEL_DEBUG_INFO_REDUCED",
 ):
     global_text, _ = replace_exact_line(global_text, command)
 
