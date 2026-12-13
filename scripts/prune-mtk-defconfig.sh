@@ -338,6 +338,20 @@ for hook in (
 ):
     platform_text, _ = replace_exact_line(platform_text, hook)
 
+# D. 删除通用 rules 中不需要的 ephy-utils 。
+global_text, _ = replace_exact_line(
+    global_text,
+    "openwrt_config_enable CONFIG_PACKAGE_ephy-utils",
+)
+
+# E. 删除通用 rules 中不需要的内核调试符号配置。
+for command in (
+    "openwrt_config_enable CONFIG_COLLECT_KERNEL_DEBUG",
+    "openwrt_config_enable CONFIG_DEBUG",
+    "openwrt_config_disable CONFIG_KERNEL_DEBUG_INFO_REDUCED",
+):
+    global_text, _ = replace_exact_line(global_text, command)
+
 # 同时清理 KDB 函数前的说明注释，避免留下失效的调试操作指引。
 kdb_comment_start = "# KDB (Kernel Debugger) is a built-in Linux kernel debugger"
 kdb_function_start = "change_kernel_kdb_config() {"
@@ -432,6 +446,7 @@ for label, text in (
 
 atomic_write(platform_rules, platform_text)
 atomic_write(wifi_rules, wifi_text)
+atomic_write(global_rules, global_text)
 
 # memdump-cfg Makefile 默认对所有 MediaTek 目标启用该包；只改 defconfig 不够，
 # 因此同时移除这个默认选择，避免它在 Kconfig 阶段被重新选中。
