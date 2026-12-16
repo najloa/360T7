@@ -129,9 +129,9 @@ if [ "$BUILD_FIRMWARE_VERSION" = "openwrt-25.12-honk" ]; then
     set_openwrt_config CONFIG_KERNEL_NET_NS y
     set_openwrt_config CONFIG_KERNEL_KPROBES y
     set_openwrt_config CONFIG_KERNEL_BPF_EVENTS y
-    set_openwrt_config CONFIG_KERNEL_FUNCTION_TRACER y
-    set_openwrt_config CONFIG_KERNEL_DYNAMIC_FTRACE y
-    set_openwrt_config CONFIG_KERNEL_XDP_SOCKETS y
+    # set_openwrt_config CONFIG_KERNEL_FUNCTION_TRACER y
+    # set_openwrt_config CONFIG_KERNEL_DYNAMIC_FTRACE y
+    # set_openwrt_config CONFIG_KERNEL_XDP_SOCKETS y
 
     # eBPF / TCX datapath
     set_kernel_config CONFIG_NET_CLS_ACT y
