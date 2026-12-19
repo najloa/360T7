@@ -70,7 +70,7 @@ readonly PACKAGE_GLOBS=(
     'libpcap' 'tcpdump' 'perf' 'atenl' 'mt76-test' 'CFG80211_TESTMODE'
 
     # MTK 工厂测试、寄存器、总线和 PHY 调试工具；日常路由不需要直接操作 PHY 寄存器。
-    'quick_track' 'flex' 'regs' 'netsys_dbg_util' 'smp_util' 'mtk_factory_rw'
+    'quick_track' 'flex' 'regs' 'netsys_dbg_util' 'mtk_factory_rw'
     'mii_mgr' 'ephy-utils'
     'spidev-test' 'iio-utils' 'gpiod-tools' 'i2c-tools' 'lm-sensors' 'pciutils'
 
