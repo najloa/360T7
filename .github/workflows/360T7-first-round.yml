@@ -262,6 +262,21 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
+      - name: 检查 MediaTek Wi-Fi SR 源码
+        if: inputs.openwrt_source == 'mediatek-sdk'
+        working-directory: openwrt
+        run: |
+          FILE="feeds/softmac_wifi_scripts/files-ucode/lib/netifd/wireless/mac80211.sh"
+
+          echo "目标文件：$FILE"
+          if [[ ! -f "$FILE" ]]; then
+            echo "::error::目标文件不存在"
+            find feeds -path '*mac80211.sh' -print
+            exit 1
+          fi
+
+          grep -n -C 4 -E 'sr_enable|sr_enhanced' "$FILE"
+
       - name: 修复 MediaTek Wi-Fi SR 配置脚本
         if: inputs.openwrt_source == 'mediatek-sdk'
         working-directory: openwrt
