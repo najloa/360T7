@@ -262,6 +262,12 @@ jobs:
             filogic-mac80211-mt798x_rfb-wifi6_nic \
             prepare log_file=prepare
 
+      - name: 修复 MediaTek Wi-Fi SR 配置脚本
+        if: inputs.openwrt_source == 'mediatek-sdk'
+        working-directory: openwrt
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/patch-softmac-sr.sh"
+
       - name: 复制预设配置文件到 .config
         if: inputs.openwrt_config != 'true'
         working-directory: openwrt
