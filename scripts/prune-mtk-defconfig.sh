@@ -89,9 +89,9 @@ readonly PACKAGE_GLOBS=(
     # 旧版 iptables 防火墙扩展；本配置使用 firewall4/nftables。
     'ip6tables-zz-legacy' 'iptables-zz-legacy' 'iptables-mod-*' 'kmod-ipt-*'
 
-    # 未使用的 SMB、mDNS、组播代理和 6 GHz AFC 服务；保留 relayd 无线中继。
+    # 未使用的 SMB、组播代理和 6 GHz AFC 服务。
     'ksmbd-server' 'luci-app-ksmbd' 'wsdd2' 'kmod-fs-ksmbd'
-    'avahi-*' 'luci-app-omcproxy' 'luci-app-udpxy' 'afcd'
+    'luci-app-omcproxy' 'luci-app-udpxy' 'afcd'
 
     # 文件传输客户端/服务端强制精简。
     'lftp' 'tftp*' 'atftp*' 'luci-app-tftp'
