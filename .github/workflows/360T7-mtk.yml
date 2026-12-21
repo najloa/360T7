@@ -133,6 +133,9 @@ jobs:
 
           if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
             BUILD_FIRMWARE_CONFIG="config/${BUILD_FIRMWARE_VERSION}-mtk.config"
+            BUILD_SOURCE_REPO_URL='https://git.openwrt.org/openwrt/openwrt.git'
+            BUILD_MTK_OPENWRT_COMMIT='6f0f5cfefbf8ce25423d3b2138c4950a30c2f874'
+            BUILD_MTK_FEEDS_COMMIT='932c2249b1a4f2a344e2c674c60e2ed41a15c1e2'
           fi
 
           {
@@ -141,12 +144,18 @@ jobs:
             echo "BUILD_SOURCE_REPO_URL=$BUILD_SOURCE_REPO_URL"
             echo "BUILD_SOURCE_REPO_BRANCH=$BUILD_SOURCE_REPO_BRANCH"
             echo "BUILD_FIRMWARE_CONFIG=$BUILD_FIRMWARE_CONFIG"
+            echo "BUILD_MTK_OPENWRT_COMMIT=${BUILD_MTK_OPENWRT_COMMIT:-}"
+            echo "BUILD_MTK_FEEDS_COMMIT=${BUILD_MTK_FEEDS_COMMIT:-}"
           } >> "$GITHUB_ENV"
 
           echo "固件版本：$BUILD_FIRMWARE_VERSION"
           echo "源码方案：$BUILD_FIRMWARE_SOURCE"
           echo "源码仓库：$BUILD_SOURCE_REPO_URL ($BUILD_SOURCE_REPO_BRANCH)"
           echo "配置文件：$BUILD_FIRMWARE_CONFIG"
+          if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
+            echo "MediaTek OpenWrt commit：$BUILD_MTK_OPENWRT_COMMIT"
+            echo "MediaTek Feeds commit：$BUILD_MTK_FEEDS_COMMIT"
+          fi
 
       - name: 安装编译依赖
         env:
@@ -172,6 +181,12 @@ jobs:
             --branch "$BUILD_SOURCE_REPO_BRANCH" \
             "$BUILD_SOURCE_REPO_URL" openwrt
 
+          if [[ "$BUILD_FIRMWARE_SOURCE" == "mediatek-sdk" ]]; then
+            git -C openwrt fetch --depth=1 origin "$BUILD_MTK_OPENWRT_COMMIT"
+            git -C openwrt checkout --detach FETCH_HEAD
+            echo "OpenWrt commit: $(git -C openwrt rev-parse HEAD)"
+          fi
+
       - name: 执行 DIY1
         working-directory: openwrt
         run: bash "$GITHUB_WORKSPACE/diy-part1.sh"
@@ -183,12 +198,29 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: 准备 MediaTek SDK Feeds
+      - name: 固定 MediaTek SDK 版本并精简 Feeds
         if: inputs.openwrt_source == 'mediatek-sdk'
         run: |
           git clone --depth 1 --branch main \
             https://github.com/mediatek/mtk-openwrt-feeds.git \
             mtk-openwrt-feeds
+
+          git -C mtk-openwrt-feeds fetch --depth=1 origin "$BUILD_MTK_FEEDS_COMMIT"
+          git -C mtk-openwrt-feeds checkout --detach FETCH_HEAD
+
+          cat > mtk-openwrt-feeds/autobuild/unified/feed_revision <<'EOF'
+          packages 9e2f5d8e57f12a79ca90cd40d38452047fcb4e40
+          luci d84362e69a11d369ec13ab94b799489d069bdb6a
+          routing bfe1c696846e6c5bf69df97d155f639879cf9729
+          softmac_mt76 092420a2ebecb7ba4302544c36c119c586a61854
+          softmac_mac80211 e788115c6f92c7cac59aa54c89609b823792ab60
+          softmac_hostapd 2a15479010b4480d714beeb1be7e0c17d9a98b6a
+          softmac_iw 96d9639ad71d91d5e6ddb96fe582482a8ec55a05
+          softmac_wifi_scripts 8a89ba9006bf6310a2062e0649e12c62cbc8a4eb
+          EOF
+
+          echo "MediaTek Feeds commit: $(git -C mtk-openwrt-feeds rev-parse HEAD)"
+          cat mtk-openwrt-feeds/autobuild/unified/feed_revision
 
       - name: 执行 DIY2
         working-directory: openwrt
