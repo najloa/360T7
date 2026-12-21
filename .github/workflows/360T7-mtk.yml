@@ -135,7 +135,7 @@ jobs:
             BUILD_FIRMWARE_CONFIG="config/${BUILD_FIRMWARE_VERSION}-mtk.config"
             BUILD_SOURCE_REPO_URL='https://git.openwrt.org/openwrt/openwrt.git'
             BUILD_MTK_OPENWRT_COMMIT='6f0f5cfefbf8ce25423d3b2138c4950a30c2f874'
-            BUILD_MTK_FEEDS_COMMIT='23cf5a0939a876463dd2fcdcd15b149d3dc242d9'
+            BUILD_MTK_FEEDS_COMMIT='932c2249b1a4f2a344e2c674c60e2ed41a15c1e2'
           fi
 
           {
@@ -212,7 +212,7 @@ jobs:
           packages f2ace2d129a2c762adc5cb21deae7f4130ba243e
           luci 53873665469e2444ba9fd73d7c460238a60c3cc6
           routing bfe1c696846e6c5bf69df97d155f639879cf9729
-          softmac_mt76 092420a2ebecb7ba4302544c36c119c586a61854
+          softmac_mt76 81068339f67782641f4acaf51b2caa44140c33ad
           softmac_mac80211 e788115c6f92c7cac59aa54c89609b823792ab60
           softmac_hostapd 2a15479010b4480d714beeb1be7e0c17d9a98b6a
           softmac_iw 96d9639ad71d91d5e6ddb96fe582482a8ec55a05
