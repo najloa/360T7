@@ -135,7 +135,7 @@ jobs:
             BUILD_FIRMWARE_CONFIG="config/${BUILD_FIRMWARE_VERSION}-mtk.config"
             BUILD_SOURCE_REPO_URL='https://git.openwrt.org/openwrt/openwrt.git'
             BUILD_MTK_OPENWRT_COMMIT='6f0f5cfefbf8ce25423d3b2138c4950a30c2f874'
-            BUILD_MTK_FEEDS_COMMIT='932c2249b1a4f2a344e2c674c60e2ed41a15c1e2'
+            BUILD_MTK_FEEDS_COMMIT='266c13bcbf412c5bd479c8b70ed0c500766d4f56'
           fi
 
           {
