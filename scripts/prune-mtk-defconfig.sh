@@ -95,9 +95,6 @@ readonly PACKAGE_GLOBS=(
 
     # 文件传输客户端/服务端强制精简。
     'lftp' 'tftp*' 'atftp*' 'luci-app-tftp'
-
-    # 360T7 未获支持的 Inline Crypto。
-    'kmod-crypto-eip-ddk' 'kmod-pce'
 )
 
 # 按功能分类关闭可选配置，不关闭路由、Wi-Fi、MTK WO 固件、nftables 流量卸载
