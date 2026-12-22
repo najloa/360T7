@@ -225,6 +225,12 @@ jobs:
           bash scripts/prune-mtk-defconfig.sh \
             "$GITHUB_WORKSPACE/mtk-openwrt-feeds"
 
+      - name: 修复 MediaTek Wi-Fi SR 配置脚本
+        if: inputs.openwrt_source == 'mediatek-sdk'
+        working-directory: openwrt
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/patch-softmac-sr.sh"
+
       - name: 执行 DIY2
         working-directory: openwrt
         run: bash "$GITHUB_WORKSPACE/diy-part2.sh"
