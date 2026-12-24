@@ -208,6 +208,13 @@ jobs:
           git -C mtk-openwrt-feeds fetch --depth=1 origin "$BUILD_MTK_FEEDS_COMMIT"
           git -C mtk-openwrt-feeds checkout --detach FETCH_HEAD
 
+          cat > mtk-openwrt-feeds/autobuild/unified/feed_revision <<'EOF'
+          softmac_mt76 092420a2ebecb7ba4302544c36c119c586a61854
+          softmac_mac80211 e788115c6f92c7cac59aa54c89609b823792ab60
+          softmac_hostapd 2a15479010b4480d714beeb1be7e0c17d9a98b6a
+          softmac_iw 96d9639ad71d91d5e6ddb96fe582482a8ec55a05
+          softmac_wifi_scripts 8a89ba9006bf6310a2062e0649e12c62cbc8a4eb
+          EOF
 
           echo "MediaTek Feeds commit: $(git -C mtk-openwrt-feeds rev-parse HEAD)"
           cat mtk-openwrt-feeds/autobuild/unified/feed_revision
