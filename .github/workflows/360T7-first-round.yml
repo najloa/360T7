@@ -209,9 +209,6 @@ jobs:
           git -C mtk-openwrt-feeds checkout --detach FETCH_HEAD
 
           cat > mtk-openwrt-feeds/autobuild/unified/feed_revision <<'EOF'
-          packages 9e2f5d8e57f12a79ca90cd40d38452047fcb4e40
-          luci d84362e69a11d369ec13ab94b799489d069bdb6a
-          routing bfe1c696846e6c5bf69df97d155f639879cf9729
           softmac_mt76 092420a2ebecb7ba4302544c36c119c586a61854
           softmac_mac80211 e788115c6f92c7cac59aa54c89609b823792ab60
           softmac_hostapd 2a15479010b4480d714beeb1be7e0c17d9a98b6a
