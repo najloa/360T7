@@ -252,7 +252,7 @@ jobs:
 
           rm -rf feeds/luci/applications/luci-app-smartdns
           git clone --depth 1 \
-            https://github.com/pymumu/luci-app-smartdns.git \
+            https://github.com/smartdns/luci-app-smartdns.git \
             feeds/luci/applications/luci-app-smartdns
 
       - name: 修改 DAE & HONK 软件包
